@@ -53,6 +53,7 @@ public final class MapMenu implements Listener {
 
     public void open(Player p) {
         UUID u = p.getUniqueId();
+        if (!plugin.getConfig().getBoolean("send-pack", false)) { show(p); return; }
         if (loaded.contains(u)) { show(p); return; }
         pending.add(u);
         p.sendMessage(Component.text("Kaart wordt geladen... klik op Accepteren als Minecraft om de resourcepack vraagt.", NamedTextColor.YELLOW));
@@ -60,9 +61,20 @@ public final class MapMenu implements Listener {
         p.setResourcePack(PACK_ID, url, plugin.getConfig().getString("pack-hash", PACK_HASH), Component.text("Genzraid kaart"), false);
     }
 
+    /** The map picture is 8 x 8 font glyphs (each at most 128 px, Minecraft cannot draw bigger ones); this builds the title string. */
+    static String title() {
+        StringBuilder sb = new StringBuilder();
+        sb.append('');
+        for (int r = 0; r < 8; r++) {
+            for (int c = 0; c < 8; c++) { sb.append((char) (0xE100 + r * 8 + c)); sb.append(''); }
+            if (r < 7) sb.append('');
+        }
+        return sb.toString();
+    }
+
     void show(Player p) {
         Holder h = new Holder();
-        Inventory inv = Bukkit.createInventory(h, 54, Component.text("", TextColor.color(0xFFFFFF)).font(Key.key("genzmap", "map")));
+        Inventory inv = Bukkit.createInventory(h, 54, Component.text(title(), TextColor.color(0xFFFFFF)).font(Key.key("genzmap", "map")));
         h.inv = inv;
         selected.remove(p.getUniqueId());
         placeBuilds(inv);
