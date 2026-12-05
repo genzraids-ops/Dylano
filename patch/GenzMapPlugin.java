@@ -193,18 +193,18 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
                     List<BuildTracker.Cell> l = builds.top(10);
                     if (l.isEmpty()) { p.sendMessage(Component.text("Er zijn nog geen bouwwerken van spelers.", NamedTextColor.GRAY)); return true; }
                     p.sendMessage(Component.text("Bouwwerken van spelers (klik om erheen te gaan):", NamedTextColor.GOLD));
-                    for (BuildTracker.Cell c : l)
-                        p.sendMessage(Component.text(" - " + c.owner + " (" + c.count + " blokken)  [teleporteer]", NamedTextColor.YELLOW)
-                                .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/map tp " + c.cx + " " + c.cz)));
+                    for (BuildTracker.Cell bc : l)
+                        p.sendMessage(Component.text(" - " + bc.owner + " (" + bc.count + " blokken)  [teleporteer]", NamedTextColor.YELLOW)
+                                .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/map tp " + bc.cx + " " + bc.cz)));
                     return true;
                 }
                 if (a.length >= 3 && a[0].equalsIgnoreCase("tp") && builds != null) {
                     try {
-                        BuildTracker.Cell c = builds.get(Integer.parseInt(a[1]), Integer.parseInt(a[2]));
-                        if (c == null) { p.sendMessage(Component.text("Die plek bestaat niet meer.", NamedTextColor.RED)); return true; }
-                        int x = c.centerX(), z = c.centerZ();
+                        BuildTracker.Cell bc = builds.get(Integer.parseInt(a[1]), Integer.parseInt(a[2]));
+                        if (bc == null) { p.sendMessage(Component.text("Die plek bestaat niet meer.", NamedTextColor.RED)); return true; }
+                        int x = bc.centerX(), z = bc.centerZ();
                         p.teleport(new Location(world, x + 0.5, world.getHighestBlockYAt(x, z) + 1, z + 0.5));
-                        p.sendMessage(Component.text("Je bent bij het bouwwerk van " + c.owner + ".", NamedTextColor.GREEN));
+                        p.sendMessage(Component.text("Je bent bij het bouwwerk van " + bc.owner + ".", NamedTextColor.GREEN));
                     } catch (NumberFormatException ex) { p.sendMessage(Component.text("Gebruik /map builds", NamedTextColor.RED)); }
                     return true;
                 }
