@@ -44,7 +44,6 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
     private final Map<String, String> gangs = new HashMap<>();
     private File gangFile;
     private MapMenu menu;
-    private Minimap minimap;
     private BuildTracker builds;
 
     @Override
@@ -75,8 +74,6 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
             Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> builds.save(), 6000L, 6000L);
             menu = new MapMenu(this, md, builds);
             getServer().getPluginManager().registerEvents(menu, this);
-            minimap = new Minimap(this, menu);
-            minimap.start();
         }
         // create/load the world once the server finished starting
         Bukkit.getScheduler().runTask(this, this::loadWorld);
@@ -100,7 +97,6 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
-        if (minimap != null) minimap.stop();
         if (menu != null) menu.shutdown();
         if (builds != null) builds.save();
     }
@@ -204,11 +200,6 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
                         p.sendMessage(Component.text(" - " + bc.owner + " (" + bc.count + " blokken) rond x " + bc.centerX() + ", z " + bc.centerZ(), NamedTextColor.YELLOW));
                     return true;
                 }
-                if (a.length >= 1 && a[0].equalsIgnoreCase("minimap") && minimap != null) {
-                    boolean on = minimap.toggle(p);
-                    p.sendMessage(Component.text("Minikaart " + (on ? "aan" : "uit") + ".", NamedTextColor.GREEN));
-                    return true;
-                }
                 if (a.length >= 1 && a[0].equalsIgnoreCase("open") && menu != null) { menu.show(p); return true; }
                 if (menu != null) menu.open(p);
             }
@@ -229,7 +220,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
         List<String> out = new ArrayList<>();
         if (c.getName().equalsIgnoreCase("gotomapp") && md != null && a.length == 1) {
             for (MapData.Monument m : md.monuments) if (m.id().startsWith(a[0].toLowerCase(Locale.ROOT))) out.add(m.id());
-        } else if (c.getName().equalsIgnoreCase("map") && a.length == 1) { out.add("builds"); out.add("open"); out.add("minimap"); }
+        } else if (c.getName().equalsIgnoreCase("map") && a.length == 1) { out.add("builds"); out.add("open"); }
         return out;
     }
 }
