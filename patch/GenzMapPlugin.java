@@ -208,6 +208,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
                     } catch (NumberFormatException ex) { p.sendMessage(Component.text("Gebruik /map builds", NamedTextColor.RED)); }
                     return true;
                 }
+                if (a.length >= 1 && a[0].equalsIgnoreCase("open") && menu != null) { menu.show(p); return true; }
                 if (menu != null) menu.open(p);
             }
             case "mapgang" -> {
@@ -227,7 +228,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
         List<String> out = new ArrayList<>();
         if (c.getName().equalsIgnoreCase("gotomapp") && md != null && a.length == 1) {
             for (MapData.Monument m : md.monuments) if (m.id().startsWith(a[0].toLowerCase(Locale.ROOT))) out.add(m.id());
-        } else if (c.getName().equalsIgnoreCase("map") && a.length == 1) out.add("builds");
+        } else if (c.getName().equalsIgnoreCase("map") && a.length == 1) { out.add("builds"); out.add("open"); }
         return out;
     }
 }
