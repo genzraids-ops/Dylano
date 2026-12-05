@@ -9,7 +9,7 @@ import org.bukkit.block.data.type.Bed;
 import org.bukkit.block.data.type.Door;
 import org.bukkit.block.data.type.GlassPane;
 import org.bukkit.block.data.type.Lantern;
-import org.bukkit.block.data.type.Rail;
+import org.bukkit.block.data.Rail;
 import org.bukkit.block.data.type.Slab;
 import org.bukkit.block.data.type.Stairs;
 
