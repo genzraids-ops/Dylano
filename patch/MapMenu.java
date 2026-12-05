@@ -6,43 +6,53 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.Sound;
-import org.bukkit.World;
+import org.bukkit.Material;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.Material;
-import java.util.List;
 
+import java.io.File;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Full-screen picture map: a chest-menu whose title is a big picture from the resource pack. Click a place twice to teleport. */
+/**
+ * Full-screen picture map: a chest-menu whose title is a big picture from the resource pack.
+ * While it is open the player's own items are put away (and given back on close) so nothing covers the picture.
+ * You cannot teleport from it. Press F (swap hands) in the map world, or type /map, to open it.
+ */
 public final class MapMenu implements Listener {
     static final double SPAN = 19200.0;
-    static final double S = 216.0;
+    /** Size of the picture in menu pixels, its left edge (container x) and top edge (container y). */
+    static final double S = 264.0, LEFT = -44.0, TOP = -19.0;
     static final String DEFAULT_URL = "https:" + "/" + "/raw.githubusercontent.com/genzraids-ops/Dylano/main/patch/genzmap_pack.zip";
     static final String PACK_HASH = "bc51e127012d9be48e5a14ad80bb4819e8a782a5";
     private static final UUID PACK_ID = UUID.nameUUIDFromBytes("genzmap-pack".getBytes());
+    static final Key FONT = Key.key("genzmap", "map");
 
     private final GenzMapPlugin plugin;
     private final MapData md;
     private final BuildTracker builds;
     private final Set<UUID> loaded = new HashSet<>();
     private final Set<UUID> pending = new HashSet<>();
-    private final Map<UUID, String> selected = new HashMap<>();
+    private final Set<UUID> declined = new HashSet<>();
+    private final Map<UUID, ItemStack[]> stash = new HashMap<>();
 
     static final class Holder implements InventoryHolder {
         Inventory inv;
@@ -50,6 +60,8 @@ public final class MapMenu implements Listener {
     }
 
     public MapMenu(GenzMapPlugin plugin, MapData md, BuildTracker builds) { this.plugin = plugin; this.md = md; this.builds = builds; }
+
+    boolean packProblem(UUID u) { return declined.contains(u); }
 
     public void open(Player p) {
         UUID u = p.getUniqueId();
@@ -61,32 +73,135 @@ public final class MapMenu implements Listener {
         p.setResourcePack(PACK_ID, url, plugin.getConfig().getString("pack-hash", PACK_HASH), Component.text("Genzraid kaart"), false);
     }
 
-    /** The map picture is 8 x 8 font glyphs (each at most 128 px, Minecraft cannot draw bigger ones); this builds the title string. */
-    static String title() {
+    // ---- shared helpers for the font (also used by the minimap) ----
+
+    /** Appends invisible spaces that move the cursor by n pixels (negative = back). */
+    static void spaces(StringBuilder sb, int n) {
+        int base = n >= 0 ? 0xE010 : 0xE020;
+        int a = Math.abs(n);
+        while (a >= 256) { sb.append((char) (base + 8)); a -= 256; }
+        for (int i = 7; i >= 0; i--) if ((a & (1 << i)) != 0) sb.append((char) (base + i));
+    }
+
+    /** 0 = north, 1 = north-east, ... clockwise, from the player's yaw. */
+    static int dir8(float yaw) {
+        double r = Math.toRadians(yaw);
+        double dx = -Math.sin(r), dz = Math.cos(r);
+        double deg = Math.toDegrees(Math.atan2(dx, -dz));
+        return (((int) Math.round(deg / 45.0)) % 8 + 8) % 8;
+    }
+
+    /** The picture is 8 x 8 font glyphs of 33 px; then the arrow of the player is put on the right spot. */
+    static String title(double bx, double bz, int dir) {
         StringBuilder sb = new StringBuilder();
-        sb.append('');
+        sb.append((char) 0xE001);
         for (int r = 0; r < 8; r++) {
-            for (int c = 0; c < 8; c++) { sb.append((char) (0xE100 + r * 8 + c)); sb.append(''); }
-            if (r < 7) sb.append('');
+            for (int c = 0; c < 8; c++) { sb.append((char) (0xE100 + r * 8 + c)); sb.append((char) 0xE002); }
+            sb.append((char) 0xE003);
         }
+        double u = Math.max(0.0, Math.min(1.0, bx / SPAN + 0.5)), v = Math.max(0.0, Math.min(1.0, bz / SPAN + 0.5));
+        int k = Math.max(6, Math.min(89, (int) Math.round(v * 88.0)));
+        spaces(sb, (int) Math.round(u * S - 16.0));
+        sb.append((char) (0xE200 + dir * 90 + k));
         return sb.toString();
     }
 
     void show(Player p) {
+        if (p.getOpenInventory().getTopInventory().getHolder() instanceof Holder) p.closeInventory();
+        Location l = p.getLocation();
         Holder h = new Holder();
-        Inventory inv = Bukkit.createInventory(h, 54, Component.text(title(), TextColor.color(0xFFFFFF)).font(Key.key("genzmap", "map")));
+        String t = title(l.getX(), l.getZ(), dir8(l.getYaw()));
+        Inventory inv = Bukkit.createInventory(h, 54, Component.text(t, TextColor.color(0xFFFFFF)).font(FONT));
         h.inv = inv;
-        selected.remove(p.getUniqueId());
         placeBuilds(inv);
+        putAway(p);
         p.openInventory(inv);
     }
 
-    /** Player buildings as door markers on the part of the map the top rows cover. */
+    // ---- put the player's own items away while the map is open ----
+
+    private File stashFile(UUID u) { return new File(new File(plugin.getDataFolder(), "stash"), u + ".yml"); }
+
+    private void putAway(Player p) {
+        UUID u = p.getUniqueId();
+        if (stash.containsKey(u)) return;
+        ItemStack[] items = p.getInventory().getStorageContents().clone();
+        stash.put(u, items);
+        try {
+            File f = stashFile(u);
+            f.getParentFile().mkdirs();
+            YamlConfiguration y = new YamlConfiguration();
+            y.set("items", java.util.Arrays.asList(items));
+            y.save(f);
+        } catch (Exception ex) { plugin.getLogger().warning("Could not save inventory backup: " + ex); }
+        p.getInventory().setStorageContents(new ItemStack[items.length]);
+    }
+
+    private void giveBack(Player p) {
+        UUID u = p.getUniqueId();
+        ItemStack[] saved = stash.remove(u);
+        if (saved == null) return;
+        ItemStack[] now = p.getInventory().getStorageContents();
+        if (p.isDead()) {
+            for (ItemStack it : saved) if (it != null) p.getWorld().dropItemNaturally(p.getLocation(), it);
+        } else {
+            p.getInventory().setStorageContents(saved);
+            for (ItemStack it : now) {
+                if (it == null) continue;
+                for (ItemStack left : p.getInventory().addItem(it).values()) p.getWorld().dropItemNaturally(p.getLocation(), left);
+            }
+        }
+        stashFile(u).delete();
+    }
+
+    /** Called when the plugin is switched off: nobody may keep an empty inventory. */
+    void shutdown() {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (p.getOpenInventory().getTopInventory().getHolder() instanceof Holder) p.closeInventory();
+            giveBack(p);
+        }
+    }
+
+    /** Backup from a crash: give the items back when the player comes back. */
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        Player p = e.getPlayer();
+        File f = stashFile(p.getUniqueId());
+        if (!f.exists() || stash.containsKey(p.getUniqueId())) return;
+        try {
+            YamlConfiguration y = YamlConfiguration.loadConfiguration(f);
+            List<?> l = y.getList("items");
+            if (l != null) {
+                ItemStack[] saved = new ItemStack[l.size()];
+                for (int i = 0; i < saved.length; i++) saved[i] = (ItemStack) l.get(i);
+                stash.put(p.getUniqueId(), saved);
+                giveBack(p);
+                p.sendMessage(Component.text("Je spullen zijn teruggezet.", NamedTextColor.GREEN));
+            }
+        } catch (Exception ex) { plugin.getLogger().warning("Could not restore inventory backup: " + ex); }
+    }
+
+    @EventHandler
+    public void onPickup(EntityPickupItemEvent e) {
+        if (e.getEntity() instanceof Player p && stash.containsKey(p.getUniqueId())) e.setCancelled(true);
+    }
+
+    /** F (swap hands) opens the map in the map world. */
+    @EventHandler
+    public void onSwap(PlayerSwapHandItemsEvent e) {
+        if (!plugin.getConfig().getBoolean("open-with-f", true)) return;
+        Player p = e.getPlayer();
+        if (plugin.getMapWorld() == null || !p.getWorld().equals(plugin.getMapWorld())) return;
+        e.setCancelled(true);
+        open(p);
+    }
+
+    /** Player buildings as door markers on the picture (information only). */
     private void placeBuilds(Inventory inv) {
         if (builds == null) return;
         for (BuildTracker.Cell c : builds.top(60)) {
             double u = c.centerX() / SPAN + 0.5, v = c.centerZ() / SPAN + 0.5;
-            double px = (88 - S / 2.0) + u * S, py = (117 - S / 2.0) + v * S;
+            double px = LEFT + u * S, py = TOP + v * S;
             int col = (int) Math.round((px - 17) / 18.0), row = (int) Math.round((py - 27) / 18.0);
             if (col < 0 || col > 8 || row < 0 || row > 5) continue;
             int slot = row * 9 + col;
@@ -94,36 +209,9 @@ public final class MapMenu implements Listener {
             ItemStack it = new ItemStack(Material.OAK_DOOR);
             ItemMeta im = it.getItemMeta();
             im.displayName(Component.text("Gebouw van " + c.owner, NamedTextColor.GOLD));
-            im.lore(List.of(Component.text(c.count + " blokken geplaatst", NamedTextColor.GRAY), Component.text("Klik twee keer om erheen te gaan", NamedTextColor.YELLOW)));
+            im.lore(List.of(Component.text(c.count + " blokken geplaatst", NamedTextColor.GRAY)));
             it.setItemMeta(im);
             inv.setItem(slot, it);
-        }
-    }
-
-    private void handleBuildClick(Player p, int slot) {
-        int col = slot % 9, row = slot / 9;
-        double px = 17 + 18 * col, py = 27 + 18 * row;
-        double bx = ((px - (88 - S / 2.0)) / S - 0.5) * SPAN, bz = ((py - (117 - S / 2.0)) / S - 0.5) * SPAN;
-        BuildTracker.Cell best = null;
-        double bd = 1e18;
-        for (BuildTracker.Cell c : builds.top(60)) {
-            double dd = Math.hypot(c.centerX() - bx, c.centerZ() - bz);
-            if (dd < bd) { bd = dd; best = c; }
-        }
-        if (best == null || bd > 900) return;
-        String key = "build:" + best.cx + "," + best.cz;
-        UUID id = p.getUniqueId();
-        if (key.equals(selected.get(id))) {
-            World w = plugin.getMapWorld();
-            if (w == null) return;
-            int x = best.centerX(), z = best.centerZ();
-            p.closeInventory();
-            p.teleport(new Location(w, x + 0.5, w.getHighestBlockYAt(x, z) + 1, z + 0.5));
-            p.sendMessage(Component.text("Je bent bij het bouwwerk van " + best.owner + ".", NamedTextColor.GREEN));
-        } else {
-            selected.put(id, key);
-            p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.2f);
-            p.sendActionBar(Component.text("Gebouw van " + best.owner + "  -  klik nog een keer om te teleporteren", NamedTextColor.YELLOW));
         }
     }
 
@@ -134,11 +222,13 @@ public final class MapMenu implements Listener {
         switch (e.getStatus()) {
             case SUCCESSFULLY_LOADED -> {
                 loaded.add(u);
+                declined.remove(u);
                 if (pending.remove(u)) Bukkit.getScheduler().runTask(plugin, () -> show(p));
             }
             case DECLINED, FAILED_DOWNLOAD, FAILED_RELOAD, INVALID_URL, DISCARDED -> {
+                declined.add(u);
                 if (pending.remove(u)) {
-                    p.sendMessage(Component.text("De server-resourcepack is niet geladen (" + e.getStatus() + "). Heb je genzmap_pack zelf aangezet in je resourcepacks? Dan werkt de kaart toch. Anders: zet bij de serverlijst 'Server Resource Packs' op Aan.", NamedTextColor.RED));
+                    p.sendMessage(Component.text("De server-resourcepack is niet geladen (" + e.getStatus() + "). Zet bij de serverlijst 'Server Resource Packs' op Aan.", NamedTextColor.RED));
                     Bukkit.getScheduler().runTask(plugin, () -> show(p));
                 }
             }
@@ -148,8 +238,10 @@ public final class MapMenu implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
-        UUID u = e.getPlayer().getUniqueId();
-        loaded.remove(u); pending.remove(u); selected.remove(u);
+        Player p = e.getPlayer();
+        UUID u = p.getUniqueId();
+        giveBack(p);
+        loaded.remove(u); pending.remove(u); declined.remove(u);
     }
 
     @EventHandler
@@ -159,44 +251,12 @@ public final class MapMenu implements Listener {
 
     @EventHandler
     public void onClose(InventoryCloseEvent e) {
-        if (e.getInventory().getHolder() instanceof Holder) selected.remove(e.getPlayer().getUniqueId());
+        if (e.getInventory().getHolder() instanceof Holder && e.getPlayer() instanceof Player p) giveBack(p);
     }
 
+    /** Clicking does nothing: you cannot teleport from the map. */
     @EventHandler
     public void onClick(InventoryClickEvent e) {
-        if (!(e.getView().getTopInventory().getHolder() instanceof Holder)) return;
-        e.setCancelled(true);
-        if (!(e.getWhoClicked() instanceof Player p)) return;
-        int raw = e.getRawSlot();
-        if (raw < 0 || raw > 89) return;
-        if (raw < 54 && e.getCurrentItem() != null && e.getCurrentItem().getType() == Material.OAK_DOOR && builds != null) { handleBuildClick(p, raw); return; }
-        int col, cy;
-        if (raw < 54) { col = raw % 9; cy = 27 + 18 * (raw / 9); }
-        else if (raw < 81) { int i = raw - 54; col = i % 9; cy = 149 + 18 * (i / 9); }
-        else { col = raw - 81; cy = 207; }
-        double u = (17 + 18 * col - (88 - S / 2.0)) / S, v = (cy - (117 - S / 2.0)) / S;
-        u = Math.max(0, Math.min(1, u)); v = Math.max(0, Math.min(1, v));
-        double bx = (u - 0.5) * SPAN, bz = (v - 0.5) * SPAN;
-        MapData.Monument best = null;
-        double bd = 1e18;
-        for (MapData.Monument m : md.monuments) {
-            double dd = Math.hypot(m.x() - bx, m.z() - bz);
-            if (dd < bd) { bd = dd; best = m; }
-        }
-        if (best == null || bd > 2800) { p.sendActionBar(Component.text("Hier is geen plek. Klik op een naam op de kaart.", NamedTextColor.GRAY)); return; }
-        UUID id = p.getUniqueId();
-        if (best.id().equals(selected.get(id))) {
-            World w = plugin.getMapWorld();
-            if (w == null) return;
-            int x = best.x() + (best.r() > 0 ? Math.min(best.r() - 10, 25) : 10), z = best.z();
-            Location to = new Location(w, x + 0.5, w.getHighestBlockYAt(x, z) + 1, z + 0.5);
-            p.closeInventory();
-            p.teleport(to);
-            p.sendMessage(Component.text("Je bent bij " + best.name() + ".", NamedTextColor.GREEN));
-        } else {
-            selected.put(id, best.id());
-            p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.2f);
-            p.sendActionBar(Component.text(best.name() + "  -  klik nog een keer om te teleporteren", NamedTextColor.YELLOW));
-        }
+        if (e.getView().getTopInventory().getHolder() instanceof Holder) e.setCancelled(true);
     }
 }
