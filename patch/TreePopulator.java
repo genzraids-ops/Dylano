@@ -38,9 +38,22 @@ public final class TreePopulator extends BlockPopulator {
             if (y <= MapGenerator.SEA + 1) continue;
             if (!region.isInRegion(x, y + 1, z)) continue;
             if (region.getType(x, y, z) != Material.GRASS_BLOCK) continue;
+            double pick = random.nextDouble();
+            if (pick < 0.135 && flat(x, z, pick < 0.01 ? 3 : 2, y)) {
+                int kind = pick < 0.01 ? 5 : random.nextInt(5);
+                if (TreeShapes.place(region, x, y + 1, z, kind, random)) continue;
+            }
             TreeType t = random.nextInt(4) == 0 ? TreeType.BIRCH : TreeType.TREE;
             region.generateTree(new Location(w, x, y + 1, z), random, t);
         }
+    }
+
+    /** True when the ground around (x,z) is within 2 blocks of y (custom trees need fairly flat ground). */
+    private boolean flat(int x, int z, int r, int y) {
+        for (int dx = -r; dx <= r; dx += r) for (int dz = -r; dz <= r; dz += r) {
+            if (Math.abs(gen.groundY(x + dx, z + dz) - y) > 2) return false;
+        }
+        return true;
     }
 
     private void nature(WorldInfo info, Random random, LimitedRegion region, int bx, int bz, World w) {
