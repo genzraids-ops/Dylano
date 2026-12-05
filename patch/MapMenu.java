@@ -34,6 +34,7 @@ public final class MapMenu implements Listener {
     static final double SPAN = 19200.0;
     static final double S = 216.0;
     static final String DEFAULT_URL = "https:" + "/" + "/raw.githubusercontent.com/genzraids-ops/Dylano/main/patch/genzmap_pack.zip";
+    static final String PACK_HASH = "bc51e127012d9be48e5a14ad80bb4819e8a782a5";
     private static final UUID PACK_ID = UUID.nameUUIDFromBytes("genzmap-pack".getBytes());
 
     private final GenzMapPlugin plugin;
@@ -56,7 +57,7 @@ public final class MapMenu implements Listener {
         pending.add(u);
         p.sendMessage(Component.text("Kaart wordt geladen... klik op Accepteren als Minecraft om de resourcepack vraagt.", NamedTextColor.YELLOW));
         String url = plugin.getConfig().getString("pack-url", DEFAULT_URL);
-        p.setResourcePack(PACK_ID, url, (String) null, Component.text("Genzraid kaart"), false);
+        p.setResourcePack(PACK_ID, url, plugin.getConfig().getString("pack-hash", PACK_HASH), Component.text("Genzraid kaart"), false);
     }
 
     private void show(Player p) {
