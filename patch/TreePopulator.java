@@ -88,7 +88,9 @@ public final class TreePopulator extends BlockPopulator {
         boolean green = b0 == 6 || b0 == 7, dry = b0 == 3 || b0 == 5;
         if (!green && !dry) return;
         if (green) {
-            for (int i = 0; i < 80; i++) {
+            double meadow = MapGenerator.fbm(bx * 0.012 + 55, bz * 0.012 - 21);
+            Material theme = FLOWERS[(int) (MapGenerator.fbm(bx * 0.004 + 9, bz * 0.004 + 3) * FLOWERS.length * 0.999)];
+            for (int i = 0; i < 110; i++) {
                 int x = bx + random.nextInt(16), z = bz + random.nextInt(16);
                 int y = gen.groundY(x, z);
                 if (y <= MapGenerator.SEA + 1 || !region.isInRegion(x, y + 2, z)) continue;
@@ -103,7 +105,8 @@ public final class TreePopulator extends BlockPopulator {
                     if (sb instanceof org.bukkit.block.data.Ageable ag) ag.setAge(random.nextInt(4));
                     region.setBlockData(x, y + 1, z, sb);
                 }
-                else region.setType(x, y + 1, z, FLOWERS[random.nextInt(FLOWERS.length)]);
+                else region.setType(x, y + 1, z, random.nextInt(3) == 0 ? FLOWERS[random.nextInt(FLOWERS.length)] : theme);
+                if (meadow > 0.52 && r < 0.38 && random.nextInt(3) == 0) region.setType(x, y + 1, z, theme);
             }
             for (int p = 0; p < 3; p++) {
                 if (random.nextInt(100) >= 55) continue;
