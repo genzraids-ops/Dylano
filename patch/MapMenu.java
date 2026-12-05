@@ -60,7 +60,7 @@ public final class MapMenu implements Listener {
         p.setResourcePack(PACK_ID, url, plugin.getConfig().getString("pack-hash", PACK_HASH), Component.text("Genzraid kaart"), false);
     }
 
-    private void show(Player p) {
+    void show(Player p) {
         Holder h = new Holder();
         Inventory inv = Bukkit.createInventory(h, 54, Component.text("", TextColor.color(0xFFFFFF)).font(Key.key("genzmap", "map")));
         h.inv = inv;
@@ -125,7 +125,10 @@ public final class MapMenu implements Listener {
                 if (pending.remove(u)) Bukkit.getScheduler().runTask(plugin, () -> show(p));
             }
             case DECLINED, FAILED_DOWNLOAD, FAILED_RELOAD, INVALID_URL, DISCARDED -> {
-                if (pending.remove(u)) p.sendMessage(Component.text("De kaart kon niet laden. Zet bij de serverlijst 'Server Resource Packs' op Aan en probeer /map opnieuw.", NamedTextColor.RED));
+                if (pending.remove(u)) {
+                    p.sendMessage(Component.text("De server-resourcepack is niet geladen (" + e.getStatus() + "). Heb je genzmap_pack zelf aangezet in je resourcepacks? Dan werkt de kaart toch. Anders: zet bij de serverlijst 'Server Resource Packs' op Aan.", NamedTextColor.RED));
+                    Bukkit.getScheduler().runTask(plugin, () -> show(p));
+                }
             }
             default -> { }
         }
