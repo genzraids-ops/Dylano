@@ -91,7 +91,7 @@ public final class MapMenu implements Listener {
         return (((int) Math.round(deg / 45.0)) % 8 + 8) % 8;
     }
 
-    /** The picture is 8 x 8 font glyphs of 33 px; then the arrow of the player is put on the right spot. */
+    /** The picture is 8 x 8 font glyphs of 33 px; then the (small) arrow of the player is put on the right spot. */
     static String title(double bx, double bz, int dir) {
         StringBuilder sb = new StringBuilder();
         sb.append((char) 0xE001);
@@ -100,8 +100,8 @@ public final class MapMenu implements Listener {
             sb.append((char) 0xE003);
         }
         double u = Math.max(0.0, Math.min(1.0, bx / SPAN + 0.5)), v = Math.max(0.0, Math.min(1.0, bz / SPAN + 0.5));
-        int k = Math.max(6, Math.min(89, (int) Math.round(v * 88.0)));
-        spaces(sb, (int) Math.round(u * S - 16.0));
+        int k = Math.max(8, Math.min(89, (int) Math.round(v * 88.0)));
+        spaces(sb, (int) Math.round(u * S - 10.0));
         sb.append((char) (0xE200 + dir * 90 + k));
         return sb.toString();
     }
