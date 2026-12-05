@@ -46,6 +46,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
     private MapMenu menu;
     private BuildTracker builds;
     private TreeManager trees;
+    private NodeManager nodes;
 
     @Override
     public void onEnable() {
@@ -75,6 +76,9 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
             Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> builds.save(), 6000L, 6000L);
             trees = new TreeManager(this);
             getServer().getPluginManager().registerEvents(trees, this);
+            nodes = new NodeManager(this, trees);
+            getServer().getPluginManager().registerEvents(nodes, this);
+            SulfurItems.register(this);
             menu = new MapMenu(this, md, builds);
             getServer().getPluginManager().registerEvents(menu, this);
         }
@@ -103,6 +107,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
         if (menu != null) menu.shutdown();
         if (builds != null) builds.save();
         if (trees != null) trees.save();
+        if (nodes != null) nodes.save();
     }
 
     public World getMapWorld() { return world; }
