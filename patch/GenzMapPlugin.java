@@ -44,6 +44,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
     private final Map<String, String> gangs = new HashMap<>();
     private File gangFile;
     private MapMenu menu;
+    private BuildTracker builds;
 
     @Override
     public void onEnable() {
@@ -67,7 +68,13 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
             }
         }
         getServer().getPluginManager().registerEvents(this, this);
-        if (md != null) { menu = new MapMenu(this, md); getServer().getPluginManager().registerEvents(menu, this); }
+        if (md != null) {
+            builds = new BuildTracker(this);
+            getServer().getPluginManager().registerEvents(builds, this);
+            Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> builds.save(), 6000L, 6000L);
+            menu = new MapMenu(this, md, builds);
+            getServer().getPluginManager().registerEvents(menu, this);
+        }
         // create/load the world once the server finished starting
         Bukkit.getScheduler().runTask(this, this::loadWorld);
     }
@@ -87,6 +94,9 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
         attachMap();
         getLogger().info("World '" + world.getName() + "' ready (" + (2 * md.half) + " x " + (2 * md.half) + " blocks).");
     }
+
+    @Override
+    public void onDisable() { if (builds != null) builds.save(); }
 
     public World getMapWorld() { return world; }
     public int getZoom(UUID u) { return zoom.getOrDefault(u, 0); }
@@ -179,6 +189,25 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
             case "map" -> {
                 if (!(s instanceof Player p)) { s.sendMessage("Players only."); return true; }
                 if (world == null) { p.sendMessage(Component.text("The map world is not loaded.", NamedTextColor.RED)); return true; }
+                if (a.length >= 1 && a[0].equalsIgnoreCase("builds") && builds != null) {
+                    List<BuildTracker.Cell> l = builds.top(10);
+                    if (l.isEmpty()) { p.sendMessage(Component.text("Er zijn nog geen bouwwerken van spelers.", NamedTextColor.GRAY)); return true; }
+                    p.sendMessage(Component.text("Bouwwerken van spelers (klik om erheen te gaan):", NamedTextColor.GOLD));
+                    for (BuildTracker.Cell c : l)
+                        p.sendMessage(Component.text(" - " + c.owner + " (" + c.count + " blokken)  [teleporteer]", NamedTextColor.YELLOW)
+                                .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/map tp " + c.cx + " " + c.cz)));
+                    return true;
+                }
+                if (a.length >= 3 && a[0].equalsIgnoreCase("tp") && builds != null) {
+                    try {
+                        BuildTracker.Cell c = builds.get(Integer.parseInt(a[1]), Integer.parseInt(a[2]));
+                        if (c == null) { p.sendMessage(Component.text("Die plek bestaat niet meer.", NamedTextColor.RED)); return true; }
+                        int x = c.centerX(), z = c.centerZ();
+                        p.teleport(new Location(world, x + 0.5, world.getHighestBlockYAt(x, z) + 1, z + 0.5));
+                        p.sendMessage(Component.text("Je bent bij het bouwwerk van " + c.owner + ".", NamedTextColor.GREEN));
+                    } catch (NumberFormatException ex) { p.sendMessage(Component.text("Gebruik /map builds", NamedTextColor.RED)); }
+                    return true;
+                }
                 if (menu != null) menu.open(p);
             }
             case "mapgang" -> {
@@ -198,7 +227,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
         List<String> out = new ArrayList<>();
         if (c.getName().equalsIgnoreCase("gotomapp") && md != null && a.length == 1) {
             for (MapData.Monument m : md.monuments) if (m.id().startsWith(a[0].toLowerCase(Locale.ROOT))) out.add(m.id());
-        } else if (c.getName().equalsIgnoreCase("map") && a.length == 1) out.add("zoom");
+        } else if (c.getName().equalsIgnoreCase("map") && a.length == 1) out.add("builds");
         return out;
     }
 }

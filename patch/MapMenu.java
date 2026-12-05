@@ -18,6 +18,10 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.Material;
+import java.util.List;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -34,6 +38,7 @@ public final class MapMenu implements Listener {
 
     private final GenzMapPlugin plugin;
     private final MapData md;
+    private final BuildTracker builds;
     private final Set<UUID> loaded = new HashSet<>();
     private final Set<UUID> pending = new HashSet<>();
     private final Map<UUID, String> selected = new HashMap<>();
@@ -43,7 +48,7 @@ public final class MapMenu implements Listener {
         @Override public Inventory getInventory() { return inv; }
     }
 
-    public MapMenu(GenzMapPlugin plugin, MapData md) { this.plugin = plugin; this.md = md; }
+    public MapMenu(GenzMapPlugin plugin, MapData md, BuildTracker builds) { this.plugin = plugin; this.md = md; this.builds = builds; }
 
     public void open(Player p) {
         UUID u = p.getUniqueId();
@@ -59,7 +64,54 @@ public final class MapMenu implements Listener {
         Inventory inv = Bukkit.createInventory(h, 54, Component.text("", TextColor.color(0xFFFFFF)).font(Key.key("genzmap", "map")));
         h.inv = inv;
         selected.remove(p.getUniqueId());
+        placeBuilds(inv);
         p.openInventory(inv);
+    }
+
+    /** Player buildings as door markers on the part of the map the top rows cover. */
+    private void placeBuilds(Inventory inv) {
+        if (builds == null) return;
+        for (BuildTracker.Cell c : builds.top(60)) {
+            double u = c.centerX() / SPAN + 0.5, v = c.centerZ() / SPAN + 0.5;
+            double px = (88 - S / 2.0) + u * S, py = (117 - S / 2.0) + v * S;
+            int col = (int) Math.round((px - 17) / 18.0), row = (int) Math.round((py - 27) / 18.0);
+            if (col < 0 || col > 8 || row < 0 || row > 5) continue;
+            int slot = row * 9 + col;
+            if (inv.getItem(slot) != null) continue;
+            ItemStack it = new ItemStack(Material.OAK_DOOR);
+            ItemMeta im = it.getItemMeta();
+            im.displayName(Component.text("Gebouw van " + c.owner, NamedTextColor.GOLD));
+            im.lore(List.of(Component.text(c.count + " blokken geplaatst", NamedTextColor.GRAY), Component.text("Klik twee keer om erheen te gaan", NamedTextColor.YELLOW)));
+            it.setItemMeta(im);
+            inv.setItem(slot, it);
+        }
+    }
+
+    private void handleBuildClick(Player p, int slot) {
+        int col = slot % 9, row = slot / 9;
+        double px = 17 + 18 * col, py = 27 + 18 * row;
+        double bx = ((px - (88 - S / 2.0)) / S - 0.5) * SPAN, bz = ((py - (117 - S / 2.0)) / S - 0.5) * SPAN;
+        BuildTracker.Cell best = null;
+        double bd = 1e18;
+        for (BuildTracker.Cell c : builds.top(60)) {
+            double dd = Math.hypot(c.centerX() - bx, c.centerZ() - bz);
+            if (dd < bd) { bd = dd; best = c; }
+        }
+        if (best == null || bd > 900) return;
+        String key = "build:" + best.cx + "," + best.cz;
+        UUID id = p.getUniqueId();
+        if (key.equals(selected.get(id))) {
+            World w = plugin.getMapWorld();
+            if (w == null) return;
+            int x = best.centerX(), z = best.centerZ();
+            p.closeInventory();
+            p.teleport(new Location(w, x + 0.5, w.getHighestBlockYAt(x, z) + 1, z + 0.5));
+            p.sendMessage(Component.text("Je bent bij het bouwwerk van " + best.owner + ".", NamedTextColor.GREEN));
+        } else {
+            selected.put(id, key);
+            p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.2f);
+            p.sendActionBar(Component.text("Gebouw van " + best.owner + "  -  klik nog een keer om te teleporteren", NamedTextColor.YELLOW));
+        }
     }
 
     @EventHandler
@@ -101,6 +153,7 @@ public final class MapMenu implements Listener {
         if (!(e.getWhoClicked() instanceof Player p)) return;
         int raw = e.getRawSlot();
         if (raw < 0 || raw > 89) return;
+        if (raw < 54 && e.getCurrentItem() != null && e.getCurrentItem().getType() == Material.OAK_DOOR && builds != null) { handleBuildClick(p, raw); return; }
         int col, cy;
         if (raw < 54) { col = raw % 9; cy = 27 + 18 * (raw / 9); }
         else if (raw < 81) { int i = raw - 54; col = i % 9; cy = 149 + 18 * (i / 9); }

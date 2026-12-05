@@ -49,7 +49,7 @@ public final class MapGenerator extends ChunkGenerator {
         for (MapData.Monument m : md.monuments) {
             if (m.r() <= 0) continue;
             double d = Math.hypot(wx - m.x(), wz - m.z());
-            if (d < m.r() + 150) c = Math.min(c, smooth((d - m.r()) / 150.0));
+            if (d < m.r() + 90) c = Math.min(c, smooth((d - m.r()) / 90.0));
         }
         return c;
     }
@@ -111,8 +111,9 @@ public final class MapGenerator extends ChunkGenerator {
             MapData.Monument m = md.monuments.get(i);
             if (m.r() <= 0) continue;
             double d = Math.hypot(wx - m.x(), wz - m.z());
-            if (d > m.r() + 70) continue;
-            double w = d <= m.r() ? 1.0 : 1.0 - smooth((d - m.r()) / 70.0);
+            if (d > m.r() + 125) continue;
+            d += (vnoise(wx * 0.021 + i * 9.1, wz * 0.021 - i * 4.3) - 0.5) * 0.18 * m.r();
+            double w = d <= m.r() ? 1.0 : 1.0 - smooth((d - m.r()) / 110.0);
             hh = hh * (1 - w) + padH[i] * w;
         }
         return hh;

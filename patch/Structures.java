@@ -10,6 +10,9 @@ import org.bukkit.block.data.type.Door;
 import org.bukkit.block.data.type.GlassPane;
 import org.bukkit.block.data.type.Lantern;
 import org.bukkit.block.data.Rail;
+import org.bukkit.block.data.Ageable;
+import org.bukkit.block.data.type.Leaves;
+import org.bukkit.block.data.type.TrapDoor;
 import org.bukkit.block.data.type.Slab;
 import org.bukkit.block.data.type.Stairs;
 
@@ -138,6 +141,93 @@ final class Structures {
             LOOT.computeIfAbsent(key(ox >> 4, oz >> 4), k -> Collections.synchronizedList(new ArrayList<>())).add(new Object[]{x, y, z, b.getAsString(), kind});
     }
 
+    private void shutter(int x, int y, int z, BlockFace out) {
+        BlockData b = Material.SPRUCE_TRAPDOOR.createBlockData();
+        if (b instanceof TrapDoor t) { t.setFacing(out); t.setOpen(true); d(x, y, z, t); }
+    }
+
+    private static final Material[] POTS = {Material.POTTED_POPPY, Material.POTTED_DANDELION, Material.POTTED_BLUE_ORCHID, Material.POTTED_ALLIUM,
+            Material.POTTED_AZURE_BLUET, Material.POTTED_RED_TULIP, Material.POTTED_CORNFLOWER, Material.POTTED_OXEYE_DAISY};
+    private static final Material[] FLOWERS = {Material.POPPY, Material.DANDELION, Material.CORNFLOWER, Material.OXEYE_DAISY, Material.ALLIUM,
+            Material.AZURE_BLUET, Material.RED_TULIP, Material.PINK_TULIP, Material.LILY_OF_THE_VALLEY, Material.BLUE_ORCHID};
+
+    /** Shutters beside a window, and now and then a flower box under it. */
+    private void winDecor(int x, int y, int z, BlockFace out, boolean alongX, boolean box) {
+        int qx = out.getModX(), qz = out.getModZ();
+        int px = alongX ? 1 : 0, pz = alongX ? 0 : 1;
+        shutter(x - px + qx, y, z - pz + qz, out);
+        shutter(x + px + qx, y, z + pz + qz, out);
+        if (box && hash(x * 5 + 3, z * 7 + 1) < 0.65) {
+            slab(x + qx, y0 + 1, z + qz, Material.DARK_OAK_SLAB, true);
+            p(x + qx, y, z + qz, POTS[(int) (hash(x, z) * POTS.length)]);
+        }
+    }
+
+    private void leaf(int x, int y, int z, Material m) {
+        BlockData b = m.createBlockData();
+        if (b instanceof Leaves l) { l.setPersistent(true); d(x, y, z, l); } else p(x, y, z, m);
+    }
+
+    private void crop(int x, int z, Material m) {
+        BlockData b = m.createBlockData();
+        if (b instanceof Ageable a) { a.setAge(a.getMaximumAge()); d(x, y0 + 1, z, a); } else p(x, y0 + 1, z, m);
+    }
+
+    /** Irregular, patchy yard instead of a perfect disc: wobbling edge, material fades out. */
+    private void blob(int cx, int cz, int r, Material core, Material edge) {
+        double ph1 = hash(cx, cz) * 6.28, ph2 = hash(cz, cx + 5) * 6.28;
+        int reach = (int) (r * 1.25) + 2;
+        for (int x = Math.max(cx - reach, ox); x <= Math.min(cx + reach, ox + 15); x++)
+            for (int z = Math.max(cz - reach, oz); z <= Math.min(cz + reach, oz + 15); z++) {
+                double ang = Math.atan2(z - cz, x - cx), dd = Math.hypot(x - cx, z - cz);
+                double rr = r * (0.82 + 0.12 * Math.sin(3 * ang + ph1) + 0.08 * Math.sin(5 * ang + ph2) + 0.2 * (MapGenerator.vnoise(x * 0.05, z * 0.05) - 0.5));
+                if (dd > rr) continue;
+                double t = dd / rr, hv = hash(x * 7 + 3, z * 13 - 5);
+                if (t > 0.62 && hv < (t - 0.62) / 0.38) continue;
+                Material m = t < 0.6 ? (hv < 0.5 ? core : hv < 0.75 ? Material.GRAVEL : hv < 0.9 ? Material.COBBLESTONE : Material.MOSSY_COBBLESTONE)
+                        : (hv < 0.5 ? edge : hv < 0.8 ? Material.GRAVEL : Material.COARSE_DIRT);
+                sink.set(x - ox, y0, z - oz, m);
+            }
+    }
+
+    /** Small decorations around a house: garden, woodpile, flowers, bench, barrels. */
+    private void yard(int mx, int mz, int w, int d, int ox1, int oz1, String wn) {
+        boolean sand = wn.contains("SAND"), snow = wn.startsWith("SNOW") || wn.contains("WHITE");
+        int cbx = mx + (ox1 != 0 ? -ox1 * (w / 2 + 5) : 0), cbz = mz + (oz1 != 0 ? -oz1 * (d / 2 + 5) : 0);
+        if (ox1 == 0 && oz1 == 0) return;
+        int roll = rnd.nextInt(5);
+        if (sand) {
+            for (int i = 0; i < 3; i++) { int x = cbx + j(3), z = cbz + j(3); p(x, y0 + 1, z, Material.CACTUS); if (rnd.nextBoolean()) p(x, y0 + 2, z, Material.CACTUS); }
+            for (int i = 0; i < 4; i++) p(cbx + j(4), y0 + 1, cbz + j(4), Material.DEAD_BUSH);
+            p(cbx + 2, y0 + 1, cbz, Material.DECORATED_POT); p(cbx - 2, y0 + 1, cbz + 1, Material.DECORATED_POT);
+            return;
+        }
+        if (snow || roll == 3) {
+            for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) { box(cbx - 2 + i, y0 + 1, cbz + k, cbx - 2 + i, y0 + 2 - (i == 1 ? 0 : 1), cbz + k, Material.OAK_LOG); }
+            box(cbx - 2, y0 + 3, cbz, cbx, y0 + 3, cbz + 1, Material.SPRUCE_SLAB);
+            for (int a : new int[]{-2, 0}) for (int k = 0; k < 2; k++) p(cbx + a, y0 + 2, cbz + k, Material.SPRUCE_FENCE);
+            p(cbx + 2, y0 + 1, cbz, Material.BARREL); p(cbx + 3, y0 + 1, cbz + 1, Material.BARREL);
+            return;
+        }
+        if (roll <= 1) {
+            for (int x = cbx - 3; x <= cbx + 3; x++) for (int z = cbz - 2; z <= cbz + 2; z++) {
+                boolean rim = x == cbx - 3 || x == cbx + 3 || z == cbz - 2 || z == cbz + 2;
+                if (rim) { if (!(x == cbx && z == cbz + 2)) p(x, y0 + 1, z, Material.OAK_FENCE); else p(x, y0 + 1, z, Material.OAK_FENCE_GATE); continue; }
+                if (x == cbx && z == cbz) { p(x, y0, z, Material.WATER); continue; }
+                p(x, y0, z, Material.FARMLAND);
+                crop(x, z, rnd.nextInt(3) == 0 ? Material.POTATOES : rnd.nextBoolean() ? Material.CARROTS : Material.WHEAT);
+            }
+            return;
+        }
+        for (int i = 0; i < 12; i++) {
+            int x = cbx + j(5), z = cbz + j(4);
+            p(x, y0, z, Material.GRASS_BLOCK);
+            p(x, y0 + 1, z, FLOWERS[rnd.nextInt(FLOWERS.length)]);
+        }
+        for (int i = 0; i < 2; i++) { int x = cbx + j(4), z = cbz + j(3); leaf(x, y0 + 1, z, Material.AZALEA_LEAVES); leaf(x + 1, y0 + 1, z, Material.OAK_LEAVES); if (rnd.nextBoolean()) leaf(x, y0 + 2, z, Material.FLOWERING_AZALEA_LEAVES); }
+        stair(cbx - 2, y0 + 1, cbz + 3, Material.OAK_STAIRS, BlockFace.NORTH, false); p(cbx - 1, y0 + 1, cbz + 3, Material.OAK_SLAB); stair(cbx, y0 + 1, cbz + 3, Material.OAK_STAIRS, BlockFace.NORTH, false);
+    }
+
     private Material pathMat(int x, int z) {
         double h = hash(x * 3 + 11, z * 5 - 7);
         return h < 0.5 ? Material.DIRT_PATH : h < 0.75 ? Material.COARSE_DIRT : h < 0.9 ? Material.GRAVEL : Material.COBBLESTONE;
@@ -158,7 +248,7 @@ final class Structures {
         for (int y = 1; y <= h; y++) p(x, y0 + y, z, Material.OAK_LOG);
         for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = -1; dy <= 2; dy++) {
             int r = Math.abs(dx) + Math.abs(dz) + (dy > 0 ? dy * 2 - 1 : 0);
-            if (r <= 3 && (dx != 0 || dz != 0 || dy > 0)) p(x + dx, y0 + h + dy, z + dz, Material.OAK_LEAVES);
+            if (r <= 3 && (dx != 0 || dz != 0 || dy > 0)) leaf(x + dx, y0 + h + dy, z + dz, Material.OAK_LEAVES);
         }
     }
 
@@ -255,11 +345,11 @@ final class Structures {
                 if (!tall && h < 7 && row == 3) continue;
                 for (int x = x1 + 2; x <= x2 - 2; x += 3) {
                     if (s == 0 && Math.abs(x - mx) <= 1 && (door == 0 || door == 1)) continue;
-                    if (tall) { p(x, y, z1, Material.GLASS); p(x, y, z2, Material.GLASS); } else { pane(x, y, z1, true); pane(x, y, z2, true); }
+                    if (tall) { p(x, y, z1, Material.GLASS); p(x, y, z2, Material.GLASS); } else { pane(x, y, z1, true); pane(x, y, z2, true); winDecor(x, y, z1, BlockFace.NORTH, true, row == 2); winDecor(x, y, z2, BlockFace.SOUTH, true, row == 2); }
                 }
                 for (int z = z1 + 2; z <= z2 - 2; z += 3) {
                     if (s == 0 && Math.abs(z - mz) <= 1 && (door == 2 || door == 3)) continue;
-                    if (tall) { p(x1, y, z, Material.GLASS); p(x2, y, z, Material.GLASS); } else { pane(x1, y, z, false); pane(x2, y, z, false); }
+                    if (tall) { p(x1, y, z, Material.GLASS); p(x2, y, z, Material.GLASS); } else { pane(x1, y, z, false); pane(x2, y, z, false); winDecor(x1, y, z, BlockFace.WEST, false, row == 2); winDecor(x2, y, z, BlockFace.EAST, false, row == 2); }
                 }
             }
         }
@@ -289,7 +379,27 @@ final class Structures {
             if (t <= 2) { p(px, y0, pz, Material.STONE_BRICKS); } else { int lx = px - ox, lz = pz - oz; if (lx >= 0 && lx <= 15 && lz >= 0 && lz <= 15) sink.set(lx, y0, lz, pathMat(px, pz)); }
         }
         int sx = dx0 + ox1 * 2 + (ox1 == 0 ? 2 : 0), sz = dz0 + oz1 * 2 + (oz1 == 0 ? 2 : 0);
+        if (!tall && h >= 4) {
+            if (rnd.nextInt(3) != 0 && !wn.contains("SAND")) {
+                Material tm = Material.DARK_OAK_LOG;
+                for (int x = x1 + 3; x < x2 - 1; x += 3) { if (door < 2 && Math.abs(x - mx) <= 1) continue; box(x, y0 + 2, z1, x, y0 + h, z1, tm); box(x, y0 + 2, z2, x, y0 + h, z2, tm); }
+                for (int z = z1 + 3; z < z2 - 1; z += 3) { if (door >= 2 && Math.abs(z - mz) <= 1) continue; box(x1, y0 + 2, z, x1, y0 + h, z, tm); box(x2, y0 + 2, z, x2, y0 + h, z, tm); }
+                walls(x1, y0 + h, z1, x2, y0 + h, z2, tm);
+            }
+            if (h >= 5) {
+                for (int t = 1; t <= 2; t++) for (int wdt = -1; wdt <= 1; wdt++) {
+                    int qx = dx0 + ox1 * t + (ox1 == 0 ? wdt : 0), qz = dz0 + oz1 * t + (oz1 == 0 ? wdt : 0);
+                    slab(qx, y0 + 4, qz, wn.contains("SAND") ? Material.SMOOTH_SANDSTONE_SLAB : Material.SPRUCE_SLAB, false);
+                }
+                for (int wdt = -1; wdt <= 1; wdt += 2) {
+                    int qx = dx0 + ox1 * 2 + (ox1 == 0 ? wdt : 0), qz = dz0 + oz1 * 2 + (oz1 == 0 ? wdt : 0);
+                    box(qx, y0 + 1, qz, qx, y0 + 3, qz, Material.SPRUCE_FENCE);
+                }
+                lantern(dx0 + ox1, y0 + 3, dz0 + oz1, true);
+            }
+        }
         post(sx, sz, 3);
+        if (furnish && !tall && h >= 4) yard(mx, mz, w, d, ox1, oz1, wn);
         if (!furnish) return;
         int ly = y0 + Math.min(h, 4);
         lantern(mx, y0 + h, mz, true);
@@ -341,6 +451,42 @@ final class Structures {
         stair(cb[0], y0 + 1, cb[1], Material.SPRUCE_STAIRS, sideB, false);
         if (h >= 7) lantern(mx + 2, y0 + h, mz + 2, true);
         else p(mx + (door < 2 ? 3 : 0), y0 + 1, mz + (door < 2 ? 0 : 3), Material.FLOWER_POT);
+        if (w >= 7 && d >= 6) {
+            int fx = door == 3 ? x2 - 1 : x1 + 1;
+            int topY = y0 + h + 1 + (Math.max(w, d) + 1) / 2 + 2;
+            box(fx, y0 + 1, mz - 1, fx, y0 + 3, mz + 1, Material.STONE_BRICKS);
+            p(fx, y0 + 1, mz, Material.CAMPFIRE);
+            p(fx, y0 + 2, mz, AIR);
+            box(fx, y0 + 4, mz, fx, topY, mz, Material.STONE_BRICKS);
+            p(fx, topY + 1, mz, Material.CAMPFIRE);
+            slab(fx + (fx == x1 + 1 ? 1 : -1), y0 + 1, mz, Material.STONE_BRICK_SLAB, false);
+            for (int k = 0; k < 4; k++) {
+                int[] q2 = lw(door, x1, z1, x2, z2, 1 + rnd.nextInt(Math.max(1, (door < 2 ? w : d) - 4)), dep - 1);
+                Material fm = pick(Material.LOOM, Material.BARREL, Material.CAULDRON, Material.LECTERN, Material.CARTOGRAPHY_TABLE, Material.SMITHING_TABLE, Material.COMPOSTER, Material.BREWING_STAND);
+                p(q2[0], y0 + 1, q2[1], fm);
+            }
+            p(mx, y0 + h - 1, mz, Material.SPRUCE_FENCE); lantern(mx, y0 + h - 2, mz, true);
+        }
+    }
+
+    /** L-shaped extension: a lower wing sharing a wall with the main house, with an opening between the two. */
+    private void wing(int x, int z, int w, int d, int h, Material wall, Material roof, Material floor, int door) {
+        int wx1 = x - w / 2, wx2 = wx1 + w - 1, wz1 = z - d / 2, wz2 = wz1 + d - 1;
+        boolean east = rnd.nextBoolean();
+        int ww = Math.max(6, w / 2 + 1), wd = Math.max(6, d - 3), wh = Math.max(4, h - 1);
+        int cxw = east ? wx2 + ww / 2 : wx1 - ww / 2 + (ww % 2 == 0 ? 1 : 0);
+        int czw = z + (rnd.nextBoolean() ? 1 : -1) * Math.max(0, (d - wd) / 2);
+        int wdoor = rnd.nextInt(2);
+        building(cxw, czw, ww, wd, wh, wall, roof, floor, wdoor, false);
+        int shared = east ? wx2 : wx1;
+        box(shared, y0 + 1, czw, shared, y0 + 2, czw, AIR);
+        p(shared, y0 + 3, czw, Material.SPRUCE_FENCE);
+        int ix = east ? shared + 2 : shared - 2;
+        lantern(ix, y0 + wh, czw, true);
+        p(ix, y0 + 1, czw - 1, pick(Material.CRAFTING_TABLE, Material.BARREL, Material.LOOM));
+        box(ix, y0 + 1, czw + 1, ix, y0 + 1, czw + 1, Material.AIR);
+        p(ix + (east ? 1 : -1), y0 + 1, czw + 1, Material.BOOKSHELF);
+        p(ix + (east ? 1 : -1), y0 + 2, czw + 1, Material.BOOKSHELF);
     }
 
     private void tower(int cx, int cz, int r, int h, Material wall, Material roof) {
@@ -532,6 +678,7 @@ final class Structures {
             int th = 4 + rnd.nextInt(3);
             if (Math.hypot(x - cx, z - cz) > maxR) continue;
             building(x, z, w, d, h, wall, roof, Material.SPRUCE_PLANKS, door, true);
+            if (w >= 9 && d >= 8 && h <= 9 && rnd.nextInt(100) < 45) wing(x, z, w, d, h, wall, roof, Material.SPRUCE_PLANKS, door);
             if (hasTree && Math.hypot(tx - cx, tz - cz) < maxR - 6) tree(tx, tz, th);
         }
         int wx = nx % 2 == 0 ? cx : cx + sp / 2, wz = nz % 2 == 0 ? cz : cz + sp / 2;
@@ -566,7 +713,7 @@ final class Structures {
     }
 
     private void outpost(int cx, int cz) {
-        cyl(cx, cz, 76, y0, y0, Material.COBBLESTONE);
+        blob(cx, cz, 76, Material.COBBLESTONE, Material.COARSE_DIRT);
         for (int i = 0; i < 70; i++) { int x = cx + j(74), z = cz + j(74); p(x, y0, z, Material.STONE_BRICKS); p(x + 1, y0, z, Material.MOSSY_COBBLESTONE); }
         road(cx - 76, cz - 3, cx + 76, cz + 3, cx, cz, 76);
         road(cx - 3, cz - 76, cx + 3, cz + 76, cx, cz, 76);
@@ -592,7 +739,7 @@ final class Structures {
     }
 
     private void mines(int cx, int cz) {
-        cyl(cx, cz, 90, y0, y0, Material.COARSE_DIRT);
+        blob(cx, cz, 90, Material.COARSE_DIRT, Material.PODZOL);
         for (int i = 0; i < 200; i++) { int x = cx + j(88), z = cz + j(88); p(x, y0, z, i % 3 == 0 ? Material.GRAVEL : Material.COBBLESTONE); }
         building(cx - 46, cz - 20, 22, 14, 6, Material.SPRUCE_PLANKS, Material.DARK_OAK_PLANKS, Material.SPRUCE_PLANKS, 3, true);
         building(cx + 44, cz - 24, 20, 14, 6, Material.STONE_BRICKS, Material.DARK_OAK_PLANKS, Material.COBBLESTONE, 2, true);
@@ -675,7 +822,7 @@ final class Structures {
     }
 
     private void military(int cx, int cz) {
-        cyl(cx, cz, 86, y0, y0, Material.STONE_BRICKS);
+        blob(cx, cz, 86, Material.STONE_BRICKS, Material.COARSE_DIRT);
         ring(cx, cz, 88, 4, Material.IRON_BARS, 12);
         ring(cx, cz, 90, 3, Material.COBBLESTONE, 12);
         road(cx - 88, cz - 3, cx + 88, cz + 3, cx, cz, 88);
