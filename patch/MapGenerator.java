@@ -91,6 +91,7 @@ public final class MapGenerator extends ChunkGenerator {
                 double mm = smooth((fbm(wx * 0.0011 + 300, wz * 0.0011 - 200) - 0.42) / 0.22);
                 double coarse = md.cell >= 100 ? 1.0 : 0.0;
                 double add = hill * (coarse > 0 ? 55 : 14) + det * (coarse > 0 ? 10 : 6) + rid * (coarse > 0 ? 7 : 3) + coarse * (Math.max(0, e - 8) * 0.55 + mm * (rr * rr * 95 + 14));
+                add += (fbm(wx * 0.018 + 800, wz * 0.018 - 300) - 0.5) * 20 + (fbm(wx * 0.05 - 90, wz * 0.05 + 410) - 0.5) * 8;
                 hh += k * add;
             }
         }
