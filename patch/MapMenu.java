@@ -51,7 +51,7 @@ public final class MapMenu implements Listener {
         pending.add(u);
         p.sendMessage(Component.text("Kaart wordt geladen... klik op Accepteren als Minecraft om de resourcepack vraagt.", NamedTextColor.YELLOW));
         String url = plugin.getConfig().getString("pack-url", DEFAULT_URL);
-        p.setResourcePack(PACK_ID, url, null, Component.text("Genzraid kaart"), false);
+        p.setResourcePack(PACK_ID, url, (String) null, Component.text("Genzraid kaart"), false);
     }
 
     private void show(Player p) {
