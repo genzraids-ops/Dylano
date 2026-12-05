@@ -301,7 +301,7 @@ final class Structures {
                 for (int k = 0; k < 3; k++) {
                     int px = x1 + 2 + rnd.nextInt(Math.max(1, w - 4)), pz = z1 + 2 + rnd.nextInt(Math.max(1, d - 4));
                     int kind = rnd.nextInt(4);
-                    if (kind == 0) chest(px, fy, pz, SIDES[rnd.nextInt(4)], kind);
+                    if (kind == 0) chest(px, fy, pz, SIDES[rnd.nextInt(4)], this.kind);
                     else if (kind == 1) p(px, fy, pz, Material.BARREL);
                     else if (kind == 2) { box(px, fy, pz, px, fy, pz, Material.SPRUCE_FENCE); p(px, fy + 1, pz, Material.STONE_PRESSURE_PLATE); }
                     else p(px, fy, pz, Material.CRAFTING_TABLE);
