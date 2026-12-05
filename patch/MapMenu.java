@@ -1,0 +1,133 @@
+package net.genzraid.map;
+
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerResourcePackStatusEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/** Full-screen picture map: a chest-menu whose title is a big picture from the resource pack. Click a place twice to teleport. */
+public final class MapMenu implements Listener {
+    static final double SPAN = 19200.0;
+    static final double S = 216.0;
+    static final String DEFAULT_URL = "https:" + "/" + "/raw.githubusercontent.com/genzraids-ops/Dylano/main/patch/genzmap_pack.zip";
+    private static final UUID PACK_ID = UUID.nameUUIDFromBytes("genzmap-pack".getBytes());
+
+    private final GenzMapPlugin plugin;
+    private final MapData md;
+    private final Set<UUID> loaded = new HashSet<>();
+    private final Set<UUID> pending = new HashSet<>();
+    private final Map<UUID, String> selected = new HashMap<>();
+
+    static final class Holder implements InventoryHolder {
+        Inventory inv;
+        @Override public Inventory getInventory() { return inv; }
+    }
+
+    public MapMenu(GenzMapPlugin plugin, MapData md) { this.plugin = plugin; this.md = md; }
+
+    public void open(Player p) {
+        UUID u = p.getUniqueId();
+        if (loaded.contains(u)) { show(p); return; }
+        pending.add(u);
+        p.sendMessage(Component.text("Kaart wordt geladen... klik op Accepteren als Minecraft om de resourcepack vraagt.", NamedTextColor.YELLOW));
+        String url = plugin.getConfig().getString("pack-url", DEFAULT_URL);
+        p.setResourcePack(PACK_ID, url, null, Component.text("Genzraid kaart"), false);
+    }
+
+    private void show(Player p) {
+        Holder h = new Holder();
+        Inventory inv = Bukkit.createInventory(h, 54, Component.text("", TextColor.color(0xFFFFFF)).font(Key.key("genzmap", "map")));
+        h.inv = inv;
+        selected.remove(p.getUniqueId());
+        p.openInventory(inv);
+    }
+
+    @EventHandler
+    public void onPack(PlayerResourcePackStatusEvent e) {
+        Player p = e.getPlayer();
+        UUID u = p.getUniqueId();
+        switch (e.getStatus()) {
+            case SUCCESSFULLY_LOADED -> {
+                loaded.add(u);
+                if (pending.remove(u)) Bukkit.getScheduler().runTask(plugin, () -> show(p));
+            }
+            case DECLINED, FAILED_DOWNLOAD, FAILED_RELOAD, INVALID_URL, DISCARDED -> {
+                if (pending.remove(u)) p.sendMessage(Component.text("De kaart kon niet laden. Zet bij de serverlijst 'Server Resource Packs' op Aan en probeer /map opnieuw.", NamedTextColor.RED));
+            }
+            default -> { }
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        UUID u = e.getPlayer().getUniqueId();
+        loaded.remove(u); pending.remove(u); selected.remove(u);
+    }
+
+    @EventHandler
+    public void onDrag(InventoryDragEvent e) {
+        if (e.getView().getTopInventory().getHolder() instanceof Holder) e.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onClose(InventoryCloseEvent e) {
+        if (e.getInventory().getHolder() instanceof Holder) selected.remove(e.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
+    public void onClick(InventoryClickEvent e) {
+        if (!(e.getView().getTopInventory().getHolder() instanceof Holder)) return;
+        e.setCancelled(true);
+        if (!(e.getWhoClicked() instanceof Player p)) return;
+        int raw = e.getRawSlot();
+        if (raw < 0 || raw > 89) return;
+        int col, cy;
+        if (raw < 54) { col = raw % 9; cy = 27 + 18 * (raw / 9); }
+        else if (raw < 81) { int i = raw - 54; col = i % 9; cy = 149 + 18 * (i / 9); }
+        else { col = raw - 81; cy = 207; }
+        double u = (17 + 18 * col - (88 - S / 2.0)) / S, v = (cy - (117 - S / 2.0)) / S;
+        u = Math.max(0, Math.min(1, u)); v = Math.max(0, Math.min(1, v));
+        double bx = (u - 0.5) * SPAN, bz = (v - 0.5) * SPAN;
+        MapData.Monument best = null;
+        double bd = 1e18;
+        for (MapData.Monument m : md.monuments) {
+            double dd = Math.hypot(m.x() - bx, m.z() - bz);
+            if (dd < bd) { bd = dd; best = m; }
+        }
+        if (best == null || bd > 2800) { p.sendActionBar(Component.text("Hier is geen plek. Klik op een naam op de kaart.", NamedTextColor.GRAY)); return; }
+        UUID id = p.getUniqueId();
+        if (best.id().equals(selected.get(id))) {
+            World w = plugin.getMapWorld();
+            if (w == null) return;
+            int x = best.x() + (best.r() > 0 ? Math.min(best.r() - 10, 25) : 10), z = best.z();
+            Location to = new Location(w, x + 0.5, w.getHighestBlockYAt(x, z) + 1, z + 0.5);
+            p.closeInventory();
+            p.teleport(to);
+            p.sendMessage(Component.text("Je bent bij " + best.name() + ".", NamedTextColor.GREEN));
+        } else {
+            selected.put(id, best.id());
+            p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.2f);
+            p.sendActionBar(Component.text(best.name() + "  -  klik nog een keer om te teleporteren", NamedTextColor.YELLOW));
+        }
+    }
+}
