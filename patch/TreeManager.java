@@ -86,6 +86,11 @@ public final class TreeManager implements Listener {
         if (inMap(b) && !placed.remove(pos(b))) record(b);
     }
 
+    /** Puts a block back at the given place after delayMs (used for resource nodes). */
+    void schedule(String world, int x, int y, int z, String data, long delayMs) {
+        queue.add(new Entry(System.currentTimeMillis() + delayMs, world, x, y, z, data));
+    }
+
     private void record(Block b) {
         queue.add(new Entry(System.currentTimeMillis() + regrowMs, b.getWorld().getName(), b.getX(), b.getY(), b.getZ(), b.getBlockData().getAsString()));
     }
