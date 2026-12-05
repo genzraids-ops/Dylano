@@ -44,6 +44,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
     private final Map<String, String> gangs = new HashMap<>();
     private File gangFile;
     private MapMenu menu;
+    private Minimap minimap;
     private BuildTracker builds;
 
     @Override
@@ -74,6 +75,8 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
             Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> builds.save(), 6000L, 6000L);
             menu = new MapMenu(this, md, builds);
             getServer().getPluginManager().registerEvents(menu, this);
+            minimap = new Minimap(this, menu);
+            minimap.start();
         }
         // create/load the world once the server finished starting
         Bukkit.getScheduler().runTask(this, this::loadWorld);
@@ -96,7 +99,11 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
     }
 
     @Override
-    public void onDisable() { if (builds != null) builds.save(); }
+    public void onDisable() {
+        if (minimap != null) minimap.stop();
+        if (menu != null) menu.shutdown();
+        if (builds != null) builds.save();
+    }
 
     public World getMapWorld() { return world; }
     public int getZoom(UUID u) { return zoom.getOrDefault(u, 0); }
@@ -192,20 +199,14 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
                 if (a.length >= 1 && a[0].equalsIgnoreCase("builds") && builds != null) {
                     List<BuildTracker.Cell> l = builds.top(10);
                     if (l.isEmpty()) { p.sendMessage(Component.text("Er zijn nog geen bouwwerken van spelers.", NamedTextColor.GRAY)); return true; }
-                    p.sendMessage(Component.text("Bouwwerken van spelers (klik om erheen te gaan):", NamedTextColor.GOLD));
+                    p.sendMessage(Component.text("Bouwwerken van spelers:", NamedTextColor.GOLD));
                     for (BuildTracker.Cell bc : l)
-                        p.sendMessage(Component.text(" - " + bc.owner + " (" + bc.count + " blokken)  [teleporteer]", NamedTextColor.YELLOW)
-                                .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/map tp " + bc.cx + " " + bc.cz)));
+                        p.sendMessage(Component.text(" - " + bc.owner + " (" + bc.count + " blokken) rond x " + bc.centerX() + ", z " + bc.centerZ(), NamedTextColor.YELLOW));
                     return true;
                 }
-                if (a.length >= 3 && a[0].equalsIgnoreCase("tp") && builds != null) {
-                    try {
-                        BuildTracker.Cell bc = builds.get(Integer.parseInt(a[1]), Integer.parseInt(a[2]));
-                        if (bc == null) { p.sendMessage(Component.text("Die plek bestaat niet meer.", NamedTextColor.RED)); return true; }
-                        int x = bc.centerX(), z = bc.centerZ();
-                        p.teleport(new Location(world, x + 0.5, world.getHighestBlockYAt(x, z) + 1, z + 0.5));
-                        p.sendMessage(Component.text("Je bent bij het bouwwerk van " + bc.owner + ".", NamedTextColor.GREEN));
-                    } catch (NumberFormatException ex) { p.sendMessage(Component.text("Gebruik /map builds", NamedTextColor.RED)); }
+                if (a.length >= 1 && a[0].equalsIgnoreCase("minimap") && minimap != null) {
+                    boolean on = minimap.toggle(p);
+                    p.sendMessage(Component.text("Minikaart " + (on ? "aan" : "uit") + ".", NamedTextColor.GREEN));
                     return true;
                 }
                 if (a.length >= 1 && a[0].equalsIgnoreCase("open") && menu != null) { menu.show(p); return true; }
@@ -228,7 +229,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
         List<String> out = new ArrayList<>();
         if (c.getName().equalsIgnoreCase("gotomapp") && md != null && a.length == 1) {
             for (MapData.Monument m : md.monuments) if (m.id().startsWith(a[0].toLowerCase(Locale.ROOT))) out.add(m.id());
-        } else if (c.getName().equalsIgnoreCase("map") && a.length == 1) { out.add("builds"); out.add("open"); }
+        } else if (c.getName().equalsIgnoreCase("map") && a.length == 1) { out.add("builds"); out.add("open"); out.add("minimap"); }
         return out;
     }
 }
