@@ -122,10 +122,9 @@ public final class CraftMenus implements Listener {
         for (String s : lore) l.add(c(s));
         m.lore(l);
         if (model != null) {
-            NamespacedKey nk = new NamespacedKey("genzmap", model);
+            NamespacedKey nk = new NamespacedKey("genzmap", glow ? model + "_sel" : model);
             m.setItemModel(nk);
         }
-        if (glow) m.setEnchantmentGlintOverride(true);
         m.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ENCHANTS);
         it.setItemMeta(m);
         return it;
@@ -359,7 +358,7 @@ public final class CraftMenus implements Listener {
         // details
         inv.setItem(15, recipeIcon(p, sel, false));
         inv.setItem(16, make(Material.CLOCK, null, "&fCraft time: &e" + fmt(sel.time()), List.of("&7For " + q + "x: &f" + fmt(sel.time() * q)), false));
-        inv.setItem(17, filler("blank", "&fMakes: &ex" + q, List.of()));
+        inv.setItem(17, filler("n" + Math.min(99, sel.time()), "&fCraft time: &e" + fmt(sel.time()), List.of("&7For " + q + "x: &f" + fmt(sel.time() * q))));
         String req = !levelOk ? "&cRequires Workbench Level " + sel.level() : (lockedSel ? "&eLocked - unlock for " + sel.unlock() + " scrap" : "&aUnlocked");
         for (int k = 0; k < 3; k++) inv.setItem(24 + k, filler("blank", req, List.of()));
         if (!levelOk) {
@@ -387,8 +386,7 @@ public final class CraftMenus implements Listener {
         }
         // amount
         inv.setItem(42, filler("blank", "&c- 1", List.of("&7Make less")));
-        ItemStack n = filler("blank", "&fAmount: " + q, List.of());
-        n.setAmount(q);
+        ItemStack n = filler("n" + q, "&fAmount: " + q, List.of());
         inv.setItem(43, n);
         inv.setItem(44, filler("blank", "&a+ 1", List.of("&7Make more")));
         // craft button
@@ -565,7 +563,7 @@ public final class CraftMenus implements Listener {
             int raw = e.getRawSlot();
             if (e.getClickedInventory() == e.getView().getTopInventory() && raw >= 0 && raw <= 4) {
                 e.setCancelled(true);
-                if (raw >= 1 && e.getWhoClicked() instanceof Player pl) Bukkit.getScheduler().runTask(plugin, () -> openCraft(pl));
+                if (raw >= 0 && e.getWhoClicked() instanceof Player pl) Bukkit.getScheduler().runTask(plugin, () -> openCraft(pl));
             }
             return;
         }
