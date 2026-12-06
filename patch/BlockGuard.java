@@ -132,8 +132,72 @@ public final class BlockGuard implements Listener {
             }
             return;
         }
+        if (!placed(b) && soft(b.getType()) && inOwnCupboard(e.getPlayer(), b)) {
+            // inside your own cupboard area plants and leaves can be cleared, without drops
+            e.setDropItems(false);
+            return;
+        }
         if (placed(b)) unmark(b);
         else e.setCancelled(true);
+    }
+
+    private static boolean soft(org.bukkit.Material m) {
+        String n = m.name();
+        if (n.endsWith("_LEAVES") || n.endsWith("_SAPLING")) return true;
+        if (org.bukkit.Tag.FLOWERS.isTagged(m) || org.bukkit.Tag.TALL_FLOWERS.isTagged(m)) return true;
+        switch (n) {
+            case "SHORT_GRASS": case "TALL_GRASS": case "FERN": case "LARGE_FERN": case "DEAD_BUSH":
+            case "SWEET_BERRY_BUSH": case "VINE": case "BROWN_MUSHROOM": case "RED_MUSHROOM": case "LILY_PAD":
+            case "SUGAR_CANE": case "SEAGRASS": case "TALL_SEAGRASS": case "LEAF_LITTER": case "BUSH":
+            case "FIREFLY_BUSH": case "PINK_PETALS": case "WILDFLOWERS": case "SNOW":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static java.lang.reflect.Method skGet;
+    private static boolean skTried;
+
+    /** Reads a Skript variable (the cupboard script keeps its areas there). */
+    private static Object sk(String name) {
+        try {
+            if (!skTried) {
+                skTried = true;
+                org.bukkit.plugin.Plugin s = org.bukkit.Bukkit.getPluginManager().getPlugin("Skript");
+                if (s != null) {
+                    Class<?> c = s.getClass().getClassLoader().loadClass("ch.njol.skript.variables.Variables");
+                    skGet = c.getMethod("getVariable", String.class, org.bukkit.event.Event.class, boolean.class);
+                }
+            }
+            return skGet == null ? null : skGet.invoke(null, name, null, false);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** True when the block lies inside a cupboard area the player owns or is a member of. */
+    private boolean inOwnCupboard(org.bukkit.entity.Player p, Block b) {
+        Object ids = sk("cb::ids::" + b.getWorld().getName().toLowerCase() + "::*");
+        if (!(ids instanceof Map<?, ?> m)) return false;
+        String u = p.getUniqueId().toString();
+        for (Object idv : m.values()) {
+            String id = String.valueOf(idv);
+            Object lvl = sk("cb::" + id + "::lvl");
+            Object x = sk("cb::" + id + "::x");
+            Object z = sk("cb::" + id + "::z");
+            if (!(lvl instanceof Number) || !(x instanceof Number) || !(z instanceof Number)) continue;
+            int l = ((Number) lvl).intValue();
+            int r = l <= 1 ? 8 : l == 2 ? 12 : l == 3 ? 16 : 22;
+            if (Math.abs(b.getX() - ((Number) x).doubleValue()) > r) continue;
+            if (Math.abs(b.getZ() - ((Number) z).doubleValue()) > r) continue;
+            if (u.equals(String.valueOf(sk("cb::" + id + "::owner")))) return true;
+            Object mem = sk("cb::" + id + "::members::*");
+            if (mem instanceof Map<?, ?> mm) {
+                for (Object mv : mm.values()) if (u.equals(String.valueOf(mv))) return true;
+            }
+        }
+        return false;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
