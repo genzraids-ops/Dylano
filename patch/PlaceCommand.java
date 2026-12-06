@@ -23,12 +23,14 @@ import java.util.Random;
 public final class PlaceCommand extends Command {
     private final GenzMapPlugin plugin;
     private final BlockGuard guard;
+    private final Gather gather;
     private final Random rnd = new Random();
 
-    PlaceCommand(GenzMapPlugin plugin, BlockGuard guard) {
+    PlaceCommand(GenzMapPlugin plugin, BlockGuard guard, Gather gather) {
         super("genzplace", "Place trees and resource nodes", "/genzplace <tree|node> <type> [count] [radius]", List.of("plaats"));
         this.plugin = plugin;
         this.guard = guard;
+        this.gather = gather;
     }
 
     private static final String[] TREES = {"random", "oak", "birch", "big", "1", "2", "3", "4", "5"};
@@ -66,8 +68,6 @@ public final class PlaceCommand extends Command {
             if (a.length > 2) count = Math.max(1, Math.min(400, Integer.parseInt(a[2])));
             if (a.length > 3) radius = Math.max(3, Math.min(250, Integer.parseInt(a[3])));
         } catch (NumberFormatException ex) { msg(p, "Aantal en radius moeten getallen zijn."); return true; }
-        List<Block> touched = new ArrayList<>();
-        LimitedRegion region = region(w, touched);
         int done = 0, tries = 0;
         List<int[]> used = new ArrayList<>();
         int gap = tree ? 4 : 8;
@@ -93,13 +93,19 @@ public final class PlaceCommand extends Command {
                     : (g == Material.GRASS_BLOCK || g == Material.SAND || g == Material.RED_SAND || g == Material.DIRT || g == Material.COARSE_DIRT);
             if (!okGround) continue;
             int x = ground.getX(), y = ground.getY(), z = ground.getZ();
+            List<Block> touched = new ArrayList<>();
+            java.util.Map<Long, String> orig = new java.util.HashMap<>();
+            LimitedRegion region = region(w, touched, orig);
             boolean ok;
+            String kind = "tree";
             if (tree) ok = placeTree(w, region, type, x, y, z, touched);
-            else ok = placeNode(region, type, x, y, z);
-            if (ok) { done++; used.add(new int[]{x, z}); }
+            else { kind = nodeKind(type); ok = placeNode(region, kind, x, y, z); }
+            if (ok) {
+                done++; used.add(new int[]{x, z});
+                for (Block b : touched) if (b.getBlockData() instanceof Leaves lv && !lv.isPersistent()) { lv.setPersistent(true); b.setBlockData(lv, false); }
+                gather.create(w, kind, touched, orig);
+            }
         }
-        for (Block b : touched) if (b.getBlockData() instanceof Leaves lv && !lv.isPersistent()) { lv.setPersistent(true); b.setBlockData(lv, false); }
-        guard.markAll(touched);
         msg(p, done + " " + (tree ? "boom/bomen" : "node(s)") + " geplaatst" + (done < count ? " (van " + count + ", de rest paste niet)" : "") + ".");
         return true;
     }
@@ -123,21 +129,21 @@ public final class PlaceCommand extends Command {
         return w.generateTree(new Location(w, x, y + 1, z), rnd, vanilla, (java.util.function.Predicate<org.bukkit.block.BlockState>) st -> { touched.add(st.getBlock()); return true; });
     }
 
-    private boolean placeNode(LimitedRegion region, String type, int x, int y, int z) {
-        int kind;
+    private String nodeKind(String type) {
         switch (type) {
-            case "stone" -> kind = 0;
-            case "coal" -> kind = 1;
-            case "iron" -> kind = 2;
-            case "sulfur" -> kind = 3;
-            default -> { double r = rnd.nextDouble(); kind = r < 0.35 ? 0 : r < 0.60 ? 1 : r < 0.85 ? 2 : 3; }
+            case "stone": case "coal": case "iron": case "sulfur": return type;
+            default: { double r = rnd.nextDouble(); return r < 0.35 ? "stone" : r < 0.60 ? "coal" : r < 0.85 ? "iron" : "sulfur"; }
         }
+    }
+
+    private boolean placeNode(LimitedRegion region, String kindName, int x, int y, int z) {
+        int kind = switch (kindName) { case "coal" -> 1; case "iron" -> 2; case "sulfur" -> 3; default -> 0; };
         Nodes.place(region, x, y, z, kind, rnd);
         return true;
     }
 
     /** A LimitedRegion look-alike that writes straight into the live world and remembers every block it touched. */
-    private static LimitedRegion region(World w, List<Block> touched) {
+    private static LimitedRegion region(World w, List<Block> touched, java.util.Map<Long, String> orig) {
         return (LimitedRegion) Proxy.newProxyInstance(LimitedRegion.class.getClassLoader(), new Class<?>[]{LimitedRegion.class}, (proxy, m, args) -> {
             String n = m.getName();
             if (n.equals("isInRegion")) return Boolean.TRUE;
@@ -145,7 +151,9 @@ public final class PlaceCommand extends Command {
             if (n.equals("equals")) return proxy == args[0];
             if (n.equals("toString")) return "PlaceRegion";
             if ((n.equals("setBlockData") || n.equals("setType")) && args != null && args.length >= 4 && args[0] instanceof Integer) {
-                touched.add(w.getBlockAt((Integer) args[0], (Integer) args[1], (Integer) args[2]));
+                Block tb = w.getBlockAt((Integer) args[0], (Integer) args[1], (Integer) args[2]);
+                orig.putIfAbsent(Nodes.key(tb.getX(), tb.getY(), tb.getZ()), tb.getBlockData().getAsString());
+                touched.add(tb);
             }
             try {
                 return m.invoke(w, args);
