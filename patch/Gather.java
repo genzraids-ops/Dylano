@@ -130,6 +130,23 @@ public final class Gather implements Listener {
         dirty = true;
     }
 
+    /** The placed tree or node that this block belongs to (null if none). */
+    Group at(Block b) { return byBlock.get(key(b.getX(), b.getY(), b.getZ())); }
+
+    /** All placed trees/nodes within r blocks of (x, z). only = "tree", "node" or "all". */
+    List<Group> near(double x, double z, double r, String only) {
+        List<Group> out = new ArrayList<>();
+        synchronized (all) {
+            for (Group g : all) {
+                if (Math.hypot(g.bx + 0.5 - x, g.bz + 0.5 - z) > r) continue;
+                if (only.equals("tree") && !g.tree()) continue;
+                if (only.equals("node") && g.tree()) continue;
+                out.add(g);
+            }
+        }
+        return out;
+    }
+
     void setRegrowMinutes(boolean tree, long minutes) {
         long ms = Math.max(1L, minutes) * 60_000L;
         if (tree) treeRegrow = ms; else nodeRegrow = ms;
