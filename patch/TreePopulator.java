@@ -135,15 +135,15 @@ public final class TreePopulator extends BlockPopulator {
         }
         if (dry) {
             boolean red = b0 == 5;
-            for (int i = 0; i < 12; i++) {
+            for (int i = 0; i < 8; i++) {
                 int x = bx + random.nextInt(16), z = bz + random.nextInt(16), y = gen.groundY(x, z);
                 if (y <= MapGenerator.SEA + 1 || !region.isInRegion(x, y + 4, z)) continue;
                 Material g = region.getType(x, y, z);
                 if ((g != Material.SAND && g != Material.RED_SAND) || !region.getType(x, y + 1, z).isAir()) continue;
                 double r = random.nextDouble();
                 if (r < 0.45) region.setType(x, y + 1, z, Material.DEAD_BUSH);
-                else {
-                    int h = 1 + random.nextInt(4);
+                else if (random.nextInt(4) == 0) {
+                    int h = 1 + random.nextInt(3);
                     boolean ok = true;
                     for (int dy = 1; dy <= h && ok; dy++) {
                         if (!region.getType(x + 1, y + dy, z).isAir() || !region.getType(x - 1, y + dy, z).isAir()
