@@ -20,9 +20,8 @@ import java.util.List;
 public final class MapData {
     public record Monument(String id, String name, String type, int x, int z, int r) {}
 
-    /** Places that were taken out of the world and the map; the spawn moves to {@link #SPAWN_FALLBACK} when it was one of them. */
-    public static final java.util.Set<String> REMOVED = java.util.Set.of("outpost", "trainyard", "light", "research", "airfield", "temple", "refinery");
-    static final String SPAWN_FALLBACK = "harbor";
+    /** Only these places stay in the world and on the map (everything else was removed). */
+    public static final java.util.Set<String> KEEP = java.util.Set.of("volcano");
 
     public final int grid, cell, half, sea;
     public final short[] height; // height * 4
@@ -43,22 +42,32 @@ public final class MapData {
         int half = meta.get("half").getAsInt();
         int sea = meta.get("sea").getAsInt();
         String spawn = meta.get("spawn").getAsString();
-        if (REMOVED.contains(spawn)) spawn = SPAWN_FALLBACK;
+        spawn = "";
         byte[] hb = Files.readAllBytes(new File(dir, "height.bin").toPath());
         short[] h = new short[grid * grid];
         ByteBuffer.wrap(hb).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(h);
         byte[] b = Files.readAllBytes(new File(dir, "biome.bin").toPath());
         byte[] t = Files.readAllBytes(new File(dir, "trees.bin").toPath());
         if (b.length != grid * grid || t.length != grid * grid) throw new IOException("data size mismatch");
+        greenify(b, t);
         MapData md = new MapData(grid, cell, half, sea, h, b, t, spawn);
         JsonArray arr = meta.getAsJsonArray("locations");
         for (JsonElement e : arr) {
             JsonObject o = e.getAsJsonObject();
-            if (REMOVED.contains(o.get("id").getAsString())) continue;
+            if (!KEEP.contains(o.get("id").getAsString())) continue;
             md.monuments.add(new Monument(o.get("id").getAsString(), o.get("name").getAsString(), o.get("type").getAsString(),
                     o.get("x").getAsInt(), o.get("z").getAsInt(), o.get("r").getAsInt()));
         }
         return md;
+    }
+
+    /** No snow area any more: the old snow becomes forest, frozen rivers become normal rivers. */
+    static void greenify(byte[] b, byte[] t) {
+        for (int i = 0; i < b.length; i++) {
+            int v = b[i] & 0xFF;
+            if (v == 4) { b[i] = 7; if ((t[i] & 0xFF) < 150) t[i] = (byte) 200; }
+            else if (v == 9) b[i] = 2;
+        }
     }
 
 
@@ -87,7 +96,7 @@ public final class MapData {
         int half = meta.get("half").getAsInt();
         int sea = meta.get("sea").getAsInt();
         String spawn = meta.get("spawn").getAsString();
-        if (REMOVED.contains(spawn)) spawn = SPAWN_FALLBACK;
+        spawn = "";
         short[] h = new short[grid * grid];
         for (int z0 = 0; z0 < grid; z0++) {
             int acc = 0;
@@ -103,10 +112,11 @@ public final class MapData {
             int bi = b[i] & 0xFF;
             t[i] = (byte) (bi == 7 ? 200 : bi == 6 ? 40 : 0);
         }
+        greenify(b, t);
         MapData md = new MapData(grid, cell, half, sea, h, b, t, spawn);
         for (JsonElement e : meta.getAsJsonArray("locations")) {
             JsonObject o = e.getAsJsonObject();
-            if (REMOVED.contains(o.get("id").getAsString())) continue;
+            if (!KEEP.contains(o.get("id").getAsString())) continue;
             md.monuments.add(new Monument(o.get("id").getAsString(), o.get("name").getAsString(), o.get("type").getAsString(),
                     o.get("x").getAsInt(), o.get("z").getAsInt(), o.get("r").getAsInt()));
         }
