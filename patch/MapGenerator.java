@@ -155,7 +155,7 @@ public final class MapGenerator extends ChunkGenerator {
                 }
                 if (h <= SEA + 1 && b != 0 && b != 1 && b != 2 && b != 9) { top = Material.SAND; sub = Material.SAND; }
                 if (slope > 1.4 && h > SEA + 4 && b != 8) { top = Material.STONE; sub = Material.STONE; }
-                if (h > 150 && b != 5 && b != 8 && b != 3) { top = slope > 1.1 ? Material.STONE : Material.SNOW_BLOCK; sub = Material.STONE; }
+                if (h > 150 && b != 5 && b != 8 && b != 3) { top = Material.STONE; sub = Material.STONE; }
                 else if (h > 118 && slope > 0.7 && b != 8) { top = Material.STONE; sub = Material.STONE; }
                 else if (h > 118 && b != 5 && b != 8 && b != 3 && b != 4) { top = Material.COARSE_DIRT; sub = Material.DIRT; }
                 data.setBlock(x, minY, z, Material.BEDROCK);
@@ -198,8 +198,15 @@ public final class MapGenerator extends ChunkGenerator {
 
     @Override
     public Location getFixedSpawnLocation(World world, Random random) {
-        MapData.Monument m = md.find(md.spawn);
-        int x = m == null ? 0 : m.x() + 12, z = m == null ? 0 : m.z();
+        int x = 0, z = 0;
+        search:
+        for (int r = 0; r <= 4000; r += 40) {
+            for (int k = 0; k < 16; k++) {
+                int tx = (int) Math.round(Math.cos(k * Math.PI / 8) * r), tz = (int) Math.round(Math.sin(k * Math.PI / 8) * r);
+                int bi = md.biomeAt(tx, tz);
+                if (surface(tx, tz) > SEA + 4 && bi != 0 && bi != 1 && bi != 2 && bi != 8) { x = tx; z = tz; break search; }
+            }
+        }
         return new Location(world, x + 0.5, groundY(x, z) + 1, z + 0.5);
     }
 }
