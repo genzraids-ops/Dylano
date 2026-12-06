@@ -234,9 +234,8 @@ public final class CraftMenus implements Listener {
 
     // ---------------------------------------------------------------- /craft
 
-    private static final String[] CAT_NAMES = {"Basic", "Tools", "Healing", "Guns", "Locked"};
-    private static final int[] AV = {20, 21, 22, 23, 29, 30, 31, 32};
-    private static final int[] LK = {47, 48, 49, 50};
+    private static final String[] CAT_NAMES = {"Basic", "Tools", "Healing", "Locked"};
+    private static final int[] RS = {18, 20, 22, 24};   // top-left slot of the four 2x2 recipe cells
     private static final int BTN_SLOT = 1;
 
     private static final class Job {
@@ -252,29 +251,24 @@ public final class CraftMenus implements Listener {
 
     private int curCat(Player p) { return cat.getOrDefault(p.getUniqueId(), 1); }
 
-    private List<Rec> list(Player p, boolean lockedPart) {
+    private List<Rec> recs(Player p) {
         int c = curCat(p);
         List<Rec> l = new ArrayList<>();
-        for (Rec r : RECIPES) {
-            if (c != 5 && r.cat() != c) continue;
-            if (locked(p, r) == lockedPart) l.add(r);
-        }
-        return l;
+        for (Rec r : RECIPES) if (c == 4 ? locked(p, r) : r.cat() == c) l.add(r);
+        return l.size() > 4 ? new ArrayList<>(l.subList(0, 4)) : l;
     }
 
     private Rec selectedRec(Player p) {
         int id = selected.getOrDefault(p.getUniqueId(), -1);
         for (Rec r : RECIPES) if (r.id() == id) return r;
-        List<Rec> a = list(p, false);
-        if (!a.isEmpty()) return a.get(0);
-        List<Rec> b = list(p, true);
-        return b.isEmpty() ? RECIPES[0] : b.get(0);
+        List<Rec> a = recs(p);
+        return a.isEmpty() ? RECIPES[0] : a.get(0);
     }
 
     private int qty(Player p) { return Math.max(1, Math.min(20, qtyOf.getOrDefault(p.getUniqueId(), 1))); }
 
     private Component craftTitle(Player p) {
-        int cc = Math.max(1, Math.min(5, curCat(p)));
+        int cc = Math.max(1, Math.min(4, curCat(p)));
         StringBuilder sb = new StringBuilder();
         sb.append((char) 0xE004);
         for (int r = 0; r < 3; r++) {
@@ -321,48 +315,52 @@ public final class CraftMenus implements Listener {
     private void fillCraft(Player p, Inventory inv) {
         inv.clear();
         int q = qty(p);
-        Rec sel = selectedRec(p);
+        List<Rec> shown = recs(p);
+        Rec sel0 = selectedRec(p);
+        boolean inShown = false;
+        for (Rec x : shown) if (x.id() == sel0.id()) inShown = true;
+        final Rec sel = (!shown.isEmpty() && !inShown) ? shown.get(0) : sel0;
+        final Rec fs = sel;
         boolean lockedSel = locked(p, sel);
         boolean levelOk = wb(p) >= sel.level();
-        // tabs
-        for (int i = 0; i < 3; i++) inv.setItem(i, filler("blank", "&7Inventory", List.of("&eClick to close this menu", "&7Then press E for your inventory")));
-        for (int i = 3; i < 6; i++) inv.setItem(i, filler("blank", "&aCrafting", List.of()));
-        // queue
+        // row 0: tabs (INVENTORY = slots 0-3, CRAFTING = 4-8)
+        for (int i = 0; i < 4; i++) inv.setItem(i, filler("blank", "&7Inventory", List.of("&eClick to close this menu", "&7Then press E for your inventory")));
+        for (int i = 4; i < 9; i++) inv.setItem(i, filler("blank", "&aCrafting", List.of()));
+        // queue (slots 17, 26, 35)
+        int[] qs = {17, 26, 35};
         List<Job> js = jobs.getOrDefault(p.getUniqueId(), List.of());
         long now = System.currentTimeMillis();
         for (int i = 0; i < 3; i++) {
             if (i < js.size()) {
                 Job j = js.get(i);
                 int left = (int) Math.max(0, (j.end - now + 999) / 1000);
-                ItemStack it = make(j.r.base(), j.r.model(), j.r.name(), List.of("&7Amount: &f" + j.qty, "&7Ready in: &e" + fmt(left)), true);
+                ItemStack it = make(j.r.base(), j.r.model(), j.r.name(), List.of("&7Amount: &f" + j.qty, "&7Ready in: &e" + fmt(left)), false);
                 it.setAmount(Math.max(1, Math.min(64, j.qty)));
-                inv.setItem(6 + i, it);
+                inv.setItem(qs[i], it);
             } else {
-                inv.setItem(6 + i, filler("blank", "&8Queue slot " + (i + 1), List.of("&7Empty")));
+                inv.setItem(qs[i], filler("blank", "&8Queue slot " + (i + 1), List.of("&7Empty")));
             }
         }
-        // categories
-        for (int i = 0; i < 5; i++) {
+        // row 1: categories, 2 slots wide each (9-10, 11-12, 13-14, 15-16)
+        for (int i = 0; i < 4; i++) {
             int n = 0;
-            for (Rec r : RECIPES) if (i + 1 == 5 ? locked(p, r) : r.cat() == i + 1) n++;
+            for (Rec r : RECIPES) if (i + 1 == 4 ? locked(p, r) : r.cat() == i + 1) n++;
             boolean on = curCat(p) == i + 1;
             ItemStack f = filler("blank", (on ? "&a" : "&7") + CAT_NAMES[i] + " &8(" + n + ")", List.of(on ? "&aSelected" : "&eClick to open"));
-            int row = i + 1;
-            inv.setItem(9 * row, f);
-            inv.setItem(9 * row + 1, f.clone());
+            inv.setItem(9 + 2 * i, f);
+            inv.setItem(10 + 2 * i, f.clone());
         }
-        // grid
-        List<Rec> av = list(p, false), lk = list(p, true);
-        for (int i = 0; i < av.size() && i < AV.length; i++) inv.setItem(AV[i], recipeIcon(p, av.get(i), av.get(i).id() == sel.id()));
-        for (int i = 0; i < lk.size() && i < LK.length; i++) inv.setItem(LK[i], recipeIcon(p, lk.get(i), lk.get(i).id() == sel.id()));
-        // details
-        inv.setItem(15, recipeIcon(p, sel, false));
-        inv.setItem(16, make(Material.CLOCK, null, "&fCraft time: &e" + fmt(sel.time()), List.of("&7For " + q + "x: &f" + fmt(sel.time() * q)), false));
-        inv.setItem(17, filler("n" + Math.min(99, sel.time()), "&fCraft time: &e" + fmt(sel.time()), List.of("&7For " + q + "x: &f" + fmt(sel.time() * q))));
+        // rows 2-3: recipes in 2x2 cells (item in the top-left slot, the other 3 slots are click areas)
+        for (int i = 0; i < shown.size() && i < RS.length; i++) {
+            ItemStack ic = recipeIcon(p, shown.get(i), shown.get(i).id() == fs.id());
+            inv.setItem(RS[i], ic);
+            for (int d : new int[]{1, 9, 10}) inv.setItem(RS[i] + d, filler("blank", "&7" + strip(shown.get(i).name()), List.of("&eClick to select")));
+        }
+        // rows 4-5: details. selected icon is the 2x2 cell at slots 36,37,45,46
+        inv.setItem(36, recipeIcon(p, sel, false));
         String req = !levelOk ? "&cRequires Workbench Level " + sel.level() : (lockedSel ? "&eLocked - unlock for " + sel.unlock() + " scrap" : "&aUnlocked");
-        for (int k = 0; k < 3; k++) inv.setItem(24 + k, filler("blank", req, List.of()));
         if (!levelOk) {
-            inv.setItem(33, make(Material.BARRIER, "lock", "&cNeeds Workbench Level " + sel.level(), List.of("&7Craft the workbench first."), false));
+            inv.setItem(38, make(Material.BARRIER, "lock", "&cNeeds Workbench Level " + sel.level(), List.of("&7Craft the workbench first."), false));
         } else if (lockedSel) {
             int have = count(p, "scrap");
             ItemStack it = scrap(Math.min(64, Math.max(1, sel.unlock())));
@@ -370,7 +368,7 @@ public final class CraftMenus implements Listener {
             m.displayName(c("&eUnlock: " + sel.unlock() + " scrap"));
             m.lore(List.of(c((have >= sel.unlock() ? "&a" : "&c") + "You have " + have)));
             it.setItemMeta(m);
-            inv.setItem(33, it);
+            inv.setItem(38, it);
         } else {
             String[][] rq = parse(sel.cost());
             for (int k = 0; k < rq.length && k < 3; k++) {
@@ -378,23 +376,24 @@ public final class CraftMenus implements Listener {
                 ItemStack it = "scrap".equals(rq[k][0]) ? scrap(Math.min(64, need)) : make(resBase(rq[k][0]), null, "&f" + label(rq[k][0]), List.of(), false);
                 ItemMeta m = it.getItemMeta();
                 m.displayName(c("&f" + need + " x " + label(rq[k][0])));
-                m.lore(List.of(c((have >= need ? "&a" : "&c") + "You have " + have)));
+                m.lore(List.of(c((have >= need ? "&a" : "&c") + "You have " + have), c(req)));
                 it.setItemMeta(m);
                 it.setAmount(Math.max(1, Math.min(64, need)));
-                inv.setItem(33 + k, it);
+                inv.setItem(38 + k, it);
             }
         }
-        // amount
-        inv.setItem(42, filler("blank", "&c- 1", List.of("&7Make less")));
-        ItemStack n = filler("n" + q, "&fAmount: " + q, List.of());
-        inv.setItem(43, n);
-        inv.setItem(44, filler("blank", "&a+ 1", List.of("&7Make more")));
-        // craft button
+        inv.setItem(41, make(Material.CLOCK, null, "&fCraft time: &e" + fmt(sel.time()), List.of("&7For " + q + "x: &f" + fmt(sel.time() * q)), false));
+        inv.setItem(42, filler("n" + Math.min(99, sel.time()), "&fCraft time: &e" + fmt(sel.time()), List.of("&7For " + q + "x: &f" + fmt(sel.time() * q))));
+        // amount (row 5, cols 2-4 = slots 47, 48, 49)
+        inv.setItem(47, filler("blank", "&c- 1", List.of("&7Make less")));
+        inv.setItem(48, filler("n" + q, "&fAmount: " + q, List.of()));
+        inv.setItem(49, filler("blank", "&a+ 1", List.of("&7Make more")));
+        // craft button (row 5, cols 5-8 = slots 50-53)
         String st = status(p, sel, q);
         String model = "blank";
         if (!levelOk || (!lockedSel && !has(p, costOf(sel, q))) || (lockedSel && count(p, "scrap") < sel.unlock())) model = "dim";
         else if (lockedSel) model = "blue";
-        for (int k = 0; k < 3; k++) inv.setItem(51 + k, filler(model, st, List.of("&7" + strip(sel.name()), "&7Scrap: &f" + count(p, "scrap"))));
+        for (int k = 0; k < 4; k++) inv.setItem(50 + k, filler(model, st, List.of("&7" + strip(sel.name()), "&7Scrap: &f" + count(p, "scrap"))));
     }
 
     private String status(Player p, Rec r, int q) {
@@ -413,8 +412,8 @@ public final class CraftMenus implements Listener {
         lore.addAll(costLines(p, r.cost()));
         lore.add("");
         lore.add(status(p, r, 1));
-        if (locked(p, r)) return make(Material.BARRIER, "lock", "&8" + strip(r.name()), lore, glow);
-        return make(r.base(), r.model(), r.name(), lore, glow);
+        if (locked(p, r)) return make(Material.BARRIER, "lock_b", "&8" + strip(r.name()), lore, glow);
+        return make(r.base(), r.model() + "_b", r.name(), lore, glow);
     }
 
     private static String strip(String s) { return s.replaceAll("&.", ""); }
@@ -573,21 +572,21 @@ public final class CraftMenus implements Listener {
         if (e.getClickedInventory() == null || e.getClickedInventory() != e.getView().getTopInventory()) return;
         int slot = e.getSlot();
         if (h.kind == 0) {
-            if (slot <= 2) { p.closeInventory(); return; }
-            if (slot >= 3 && slot <= 8) return;
-            for (int i = 0; i < 5; i++) {
-                if (slot == 9 * (i + 1) || slot == 9 * (i + 1) + 1) {
-                    cat.put(p.getUniqueId(), i + 1);
-                    selected.remove(p.getUniqueId());
-                    openCraft(p);
-                    return;
-                }
+            if (slot <= 3) { p.closeInventory(); return; }
+            if (slot <= 8) return;
+            if (slot >= 9 && slot <= 16) {
+                cat.put(p.getUniqueId(), (slot - 9) / 2 + 1);
+                selected.remove(p.getUniqueId());
+                openCraft(p);
+                return;
             }
-            if (slot >= 51 && slot <= 53) { craftAction(p, selectedRec(p)); fillCraft(p, h.inv); return; }
-            if (slot == 42) { qtyOf.put(p.getUniqueId(), Math.max(1, qty(p) - 1)); fillCraft(p, h.inv); return; }
-            if (slot == 44) { qtyOf.put(p.getUniqueId(), Math.min(20, qty(p) + 1)); fillCraft(p, h.inv); return; }
-            for (int i = 0; i < AV.length; i++) if (slot == AV[i]) { pick(p, h, list(p, false), i); return; }
-            for (int i = 0; i < LK.length; i++) if (slot == LK[i]) { pick(p, h, list(p, true), i); return; }
+            if (slot >= 50 && slot <= 53) { craftAction(p, selectedRec(p)); fillCraft(p, h.inv); return; }
+            if (slot == 47) { qtyOf.put(p.getUniqueId(), Math.max(1, qty(p) - 1)); fillCraft(p, h.inv); return; }
+            if (slot == 49) { qtyOf.put(p.getUniqueId(), Math.min(20, qty(p) + 1)); fillCraft(p, h.inv); return; }
+            for (int i = 0; i < RS.length; i++) {
+                int b0 = RS[i];
+                if (slot == b0 || slot == b0 + 1 || slot == b0 + 9 || slot == b0 + 10) { pick(p, h, recs(p), i); return; }
+            }
         } else {
             if (slot == 26) { p.closeInventory(); return; }
             for (int i = 0; i < 4; i++) if (slot == TIER_SLOTS[i]) { defenseAction(p, TIERS[i]); fillDefense(p, h.inv); return; }
