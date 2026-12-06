@@ -13,6 +13,8 @@ import java.util.Random;
 
 /** Plants trees where the painted map is dark green (density from trees.bin). */
 public final class TreePopulator extends BlockPopulator {
+    /** No generated trees, boulders or resource nodes any more: the owner places those himself. */
+    private static final boolean NO_TREES = true;
     private final MapData md;
     private final MapGenerator gen;
 
@@ -24,7 +26,7 @@ public final class TreePopulator extends BlockPopulator {
         World w0 = Bukkit.getWorld(info.getUID());
         if (w0 != null) nature(info, random, region, bx, bz, w0);
         double dens = md.treeAt(bx + 8, bz + 8) / 255.0;
-        if (dens < 0.02) return;
+        if (NO_TREES || dens < 0.02) return;
         double want = dens * 9.0;
         int tries = (int) want + (random.nextDouble() < want - Math.floor(want) ? 1 : 0);
         World w = Bukkit.getWorld(info.getUID());
@@ -188,7 +190,7 @@ public final class TreePopulator extends BlockPopulator {
                             if (d < 4.3 && random.nextInt(3) == 0) region.setType(x, y0 + 1, z, random.nextBoolean() ? Material.SHORT_GRASS : Material.FERN);
                         }
                     }
-                    for (int t = 0; t < 2; t++) {
+                    for (int t = 0; t < (NO_TREES ? 0 : 2); t++) {
                         double ang = random.nextDouble() * Math.PI * 2;
                         int px = x0 + (int) Math.round(Math.cos(ang) * 4.2), pz = z0 + (int) Math.round(Math.sin(ang) * 4.2);
                         int ph = 5 + random.nextInt(3);
@@ -206,7 +208,7 @@ public final class TreePopulator extends BlockPopulator {
             }
         }
         // resource nodes (stone, coal, iron, sulfur) lying on the ground
-        if (random.nextInt(green ? 12 : 9) == 0) {
+        if (!NO_TREES && random.nextInt(green ? 12 : 9) == 0) {
             int x = bx + 3 + random.nextInt(10), z = bz + 3 + random.nextInt(10), y = gen.groundY(x, z);
             Material g = region.isInRegion(x, y, z) ? region.getType(x, y, z) : Material.AIR;
             if (y > MapGenerator.SEA + 2 && (g == Material.GRASS_BLOCK || g == Material.SAND || g == Material.RED_SAND || g == Material.DIRT || g == Material.COARSE_DIRT)) {
@@ -215,7 +217,7 @@ public final class TreePopulator extends BlockPopulator {
                 Nodes.place(region, x, y, z, kind, random);
             }
         }
-        if (green && random.nextInt(5) == 0) {
+        if (!NO_TREES && green && random.nextInt(5) == 0) {
             int x = bx + 3 + random.nextInt(10), z = bz + 3 + random.nextInt(10);
             int y = gen.groundY(x, z);
             if (y > MapGenerator.SEA + 2 && region.isInRegion(x + 2, y + 2, z + 2) && region.isInRegion(x - 2, y, z - 2)) {
