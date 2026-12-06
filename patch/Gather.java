@@ -1,0 +1,497 @@
+package net.genzraid.map;
+
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.Material;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.Tag;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.type.Leaves;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockDamageEvent;
+import org.bukkit.event.player.PlayerAnimationEvent;
+import org.bukkit.event.player.PlayerAnimationType;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
+import org.joml.AxisAngle4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Rust-style gathering: trees and resource nodes are hit a few times. Hitting the marker (a red X on a tree,
+ * a glowing star on a rock) does a lot of damage and gives the full yield; hitting anything else is slow and gives less.
+ * A tree falls over (animated), a rock shatters (animated). Both grow back after a while.
+ */
+public final class Gather implements Listener {
+    static final class Group {
+        final String type;
+        final List<int[]> pos = new ArrayList<>();
+        final List<String> data = new ArrayList<>();
+        final List<String> orig = new ArrayList<>();
+        final Set<Long> keys = new HashSet<>();
+        double hp = 100, good = 0, total = 0;
+        long regrowAt = 0;
+        double[] marker; // x, y, z
+        int[] face;      // nx, ny, nz
+        int lastFace = -1;
+        int bx, by, bz;  // base (lowest block)
+        Group(String type) { this.type = type; }
+        boolean tree() { return type.equals("tree"); }
+    }
+
+    private final GenzMapPlugin plugin;
+    private final File file;
+    private final Random rnd = new Random();
+    private final List<Group> all = new ArrayList<>();
+    private final Map<Long, Group> byBlock = new ConcurrentHashMap<>();
+    private final Map<Long, List<Group>> byChunk = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> cool = new HashMap<>();
+    private final long treeRegrow, nodeRegrow;
+    private volatile boolean dirty;
+
+    Gather(GenzMapPlugin plugin) {
+        this.plugin = plugin;
+        this.file = new File(plugin.getDataFolder(), "gather.txt");
+        this.treeRegrow = Math.max(1L, plugin.getConfig().getLong("tree-regrow-minutes", 20L)) * 60_000L;
+        this.nodeRegrow = Math.max(1L, plugin.getConfig().getLong("node-regrow-minutes", 10L)) * 60_000L;
+        Bukkit.getScheduler().runTaskLater(plugin, this::load, 60L);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::markers, 40L, 8L);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::regrow, 200L, 100L);
+        Bukkit.getScheduler().runTaskTimer(plugin, () -> { if (dirty) save(); }, 1200L, 1200L);
+    }
+
+    private static long key(int x, int y, int z) { return Nodes.key(x, y, z); }
+    private static long ck(int x, int z) { return ((long) (x >> 4) << 32) ^ ((z >> 4) & 0xffffffffL); }
+
+    // ------------------------------------------------------------------ creating
+
+    /** Registers a freshly placed tree (kind "tree") or node ("stone", "coal", "iron", "sulfur"). orig = what was there before (nodes only). */
+    void create(World w, String type, List<Block> blocks, Map<Long, String> orig) {
+        Group g = new Group(type);
+        for (Block b : blocks) {
+            long k = key(b.getX(), b.getY(), b.getZ());
+            if (g.keys.contains(k)) continue;
+            Material m = b.getType();
+            if (g.tree()) { if (!Tag.LOGS.isTagged(m) && !Tag.LEAVES.isTagged(m)) continue; }
+            else if (m.isAir()) continue;
+            g.keys.add(k);
+            g.pos.add(new int[]{b.getX(), b.getY(), b.getZ()});
+            g.data.add(b.getBlockData().getAsString());
+            String o = g.tree() ? "minecraft:air" : orig.getOrDefault(k, "minecraft:air");
+            g.orig.add(o);
+        }
+        if (g.pos.size() < 2) return;
+        finishSetup(g);
+        activate(w, g);
+        synchronized (all) { all.add(g); }
+        dirty = true;
+    }
+
+    private void finishSetup(Group g) {
+        int best = 0;
+        for (int i = 0; i < g.pos.size(); i++) if (g.pos.get(i)[1] < g.pos.get(best)[1]) best = i;
+        int[] p = g.pos.get(best);
+        g.bx = p[0]; g.by = p[1]; g.bz = p[2];
+        if (g.tree()) {
+            long sx = 0, sz = 0, n = 0;
+            for (int[] q : g.pos) { if (q[1] == g.by) { sx += q[0]; sz += q[2]; n++; } }
+            if (n > 0) { g.bx = (int) Math.floor((double) sx / n); g.bz = (int) Math.floor((double) sz / n); }
+        }
+    }
+
+    private void activate(World w, Group g) {
+        g.hp = 100; g.good = 0; g.total = 0; g.regrowAt = 0; g.lastFace = -1;
+        for (int[] p : g.pos) byBlock.put(key(p[0], p[1], p[2]), g);
+        byChunk.computeIfAbsent(ck(g.bx, g.bz), k -> new ArrayList<>()).add(g);
+        relocate(w, g);
+    }
+
+    private void deactivate(Group g) {
+        for (int[] p : g.pos) byBlock.remove(key(p[0], p[1], p[2]));
+        List<Group> l = byChunk.get(ck(g.bx, g.bz));
+        if (l != null) l.remove(g);
+    }
+
+    // ------------------------------------------------------------------ marker
+
+    private void relocate(World w, Group g) {
+        List<int[]> cand = new ArrayList<>();
+        int[][] dirs = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}};
+        for (int i = 0; i < g.pos.size(); i++) {
+            int[] p = g.pos.get(i);
+            if (g.tree()) {
+                if (p[1] > g.by + 3 || !Tag.LOGS.isTagged(Material.valueOf(blockName(g.data.get(i))))) continue;
+            }
+            for (int d = 0; d < (g.tree() ? 4 : 5); d++) {
+                int[] n = dirs[d];
+                int nx = p[0] + n[0], ny = p[1] + n[1], nz = p[2] + n[2];
+                if (g.keys.contains(key(nx, ny, nz))) continue;
+                if (!w.isChunkLoaded(nx >> 4, nz >> 4)) continue;
+                if (w.getBlockAt(nx, ny, nz).getType().isSolid()) continue;
+                cand.add(new int[]{p[0], p[1], p[2], n[0], n[1], n[2]});
+            }
+        }
+        if (cand.isEmpty()) { g.marker = null; g.face = null; return; }
+        int[] c = cand.get(rnd.nextInt(cand.size()));
+        for (int t = 0; t < 6 && cand.size() > 1 && java.util.Arrays.hashCode(c) == g.lastFace; t++) c = cand.get(rnd.nextInt(cand.size()));
+        g.lastFace = java.util.Arrays.hashCode(c);
+        double[] uv = tangents(c[3], c[4], c[5]);
+        double a = (rnd.nextDouble() - 0.5) * 0.4, b = (rnd.nextDouble() - 0.5) * 0.4;
+        g.marker = new double[]{
+                c[0] + 0.5 + c[3] * 0.5 + uv[0] * a + uv[3] * b,
+                c[1] + 0.5 + c[4] * 0.5 + uv[1] * a + uv[4] * b,
+                c[2] + 0.5 + c[5] * 0.5 + uv[2] * a + uv[5] * b};
+        g.face = new int[]{c[3], c[4], c[5]};
+    }
+
+    private static String blockName(String data) {
+        String s = data.startsWith("minecraft:") ? data.substring(10) : data;
+        int i = s.indexOf('[');
+        if (i >= 0) s = s.substring(0, i);
+        return s.toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /** Two tangent vectors (u then v) of a face with normal (nx, ny, nz). */
+    private static double[] tangents(int nx, int ny, int nz) {
+        if (ny != 0) return new double[]{1, 0, 0, 0, 0, 1};
+        return new double[]{nz, 0, -nx, 0, 1, 0};
+    }
+
+    private void markers() {
+        World w = plugin.getMapWorld();
+        if (w == null) return;
+        for (Player p : w.getPlayers()) {
+            int pcx = p.getLocation().getBlockX() >> 4, pcz = p.getLocation().getBlockZ() >> 4;
+            for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+                List<Group> l = byChunk.get(((long) (pcx + dx) << 32) ^ ((pcz + dz) & 0xffffffffL));
+                if (l == null) continue;
+                for (Group g : new ArrayList<>(l)) {
+                    if (g.regrowAt != 0) continue;
+                    if (g.marker == null) relocate(w, g);
+                    if (g.marker == null) continue;
+                    if (p.getLocation().distanceSquared(new org.bukkit.Location(w, g.marker[0], g.marker[1], g.marker[2])) > 26 * 26) continue;
+                    draw(p, g);
+                }
+            }
+        }
+    }
+
+    private void draw(Player p, Group g) {
+        double[] uv = tangents(g.face[0], g.face[1], g.face[2]);
+        double ox = g.marker[0] + g.face[0] * 0.03, oy = g.marker[1] + g.face[1] * 0.03, oz = g.marker[2] + g.face[2] * 0.03;
+        if (g.tree()) {
+            Particle.DustOptions red = new Particle.DustOptions(Color.fromRGB(220, 25, 25), 1.25f);
+            for (int i = -3; i <= 3; i++) {
+                double t = i * 0.06;
+                for (int s = -1; s <= 1; s += 2) {
+                    double a = t, b = t * s;
+                    p.spawnParticle(Particle.DUST, ox + uv[0] * a + uv[3] * b, oy + uv[1] * a + uv[4] * b, oz + uv[2] * a + uv[5] * b, 1, 0, 0, 0, 0, red);
+                }
+            }
+        } else {
+            double sx = ox + g.face[0] * 0.1, sy = oy + g.face[1] * 0.1, sz = oz + g.face[2] * 0.1;
+            p.spawnParticle(Particle.END_ROD, sx, sy, sz, 1, 0.02, 0.02, 0.02, 0.0);
+            p.spawnParticle(Particle.DUST, sx, sy, sz, 2, 0.05, 0.05, 0.05, 0, new Particle.DustOptions(Color.fromRGB(255, 190, 70), 1.4f));
+            if (rnd.nextInt(3) == 0) p.spawnParticle(Particle.ELECTRIC_SPARK, sx, sy, sz, 4, 0.12, 0.12, 0.12, 0.02);
+        }
+    }
+
+    // ------------------------------------------------------------------ hitting
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBreak(BlockBreakEvent e) {
+        if (byBlock.containsKey(key(e.getBlock().getX(), e.getBlock().getY(), e.getBlock().getZ()))) e.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onDamage(BlockDamageEvent e) {
+        Block b = e.getBlock();
+        if (byBlock.containsKey(key(b.getX(), b.getY(), b.getZ()))) { e.setCancelled(true); e.setInstaBreak(false); }
+    }
+
+    @EventHandler
+    public void onSwing(PlayerAnimationEvent e) {
+        if (e.getAnimationType() != PlayerAnimationType.ARM_SWING) return;
+        Player p = e.getPlayer();
+        World w = plugin.getMapWorld();
+        if (w == null || !p.getWorld().equals(w)) return;
+        RayTraceResult r = w.rayTraceBlocks(p.getEyeLocation(), p.getEyeLocation().getDirection(), 4.6, org.bukkit.FluidCollisionMode.NEVER, true);
+        if (r == null || r.getHitBlock() == null) return;
+        Block hb = r.getHitBlock();
+        Group g = byBlock.get(key(hb.getX(), hb.getY(), hb.getZ()));
+        if (g == null || g.regrowAt != 0) return;
+        long now = System.currentTimeMillis();
+        Long last = cool.get(p.getUniqueId());
+        if (last != null && now - last < 450) return;
+        cool.put(p.getUniqueId(), now);
+        String tool = p.getInventory().getItemInMainHand().getType().name();
+        boolean axe = tool.endsWith("_AXE"), pick = tool.endsWith("_PICKAXE");
+        if (g.tree() ? !(axe || pick) : !pick) {
+            p.sendActionBar(Component.text(g.tree() ? "Gebruik een bijl of pickaxe" : "Gebruik een pickaxe"));
+            return;
+        }
+        boolean good = g.marker != null && r.getHitPosition().distance(new Vector(g.marker[0], g.marker[1], g.marker[2])) <= 0.5;
+        double dmg = good ? 34 : 9;
+        g.hp -= dmg; g.total += dmg; if (good) g.good += dmg;
+        org.bukkit.Location at = r.getHitPosition().toLocation(w);
+        BlockData bd = hb.getBlockData();
+        if (g.hp <= 0) {
+            if (g.tree()) fell(w, p, g); else shatter(w, p, g);
+            return;
+        }
+        if (g.tree()) {
+            w.playSound(at, good ? Sound.BLOCK_WOOD_BREAK : Sound.BLOCK_WOOD_HIT, 1f, good ? 0.8f : 1f);
+        } else {
+            w.playSound(at, good ? Sound.BLOCK_AMETHYST_BLOCK_CHIME : Sound.BLOCK_STONE_HIT, 1f, good ? 1.4f : 1f);
+        }
+        w.spawnParticle(Particle.BLOCK, at, good ? 14 : 5, 0.15, 0.15, 0.15, 0.05, bd);
+        if (good) {
+            w.spawnParticle(g.tree() ? Particle.CRIT : Particle.ELECTRIC_SPARK, at, 10, 0.2, 0.2, 0.2, 0.2);
+            p.sendActionBar(Component.text("Raak!"));
+            relocate(w, g);
+        } else {
+            p.sendActionBar(Component.text("Mis, sla op het " + (g.tree() ? "kruis" : "licht")));
+        }
+    }
+
+    // ------------------------------------------------------------------ results
+
+    private double factor(Group g) { return 0.4 + 0.6 * (g.good / Math.max(1.0, g.total)); }
+
+    private void removeBlocks(World w, Group g) {
+        for (int i = 0; i < g.pos.size(); i++) {
+            int[] p = g.pos.get(i);
+            try { w.getBlockAt(p[0], p[1], p[2]).setBlockData(Bukkit.createBlockData(g.orig.get(i)), false); } catch (IllegalArgumentException ignored) { }
+        }
+    }
+
+    private void drop(World w, org.bukkit.Location at, ItemStack it) {
+        if (it.getAmount() <= 0) return;
+        while (it.getAmount() > 64) { ItemStack part = it.clone(); part.setAmount(64); w.dropItemNaturally(at, part); it.setAmount(it.getAmount() - 64); }
+        w.dropItemNaturally(at, it);
+    }
+
+    private void finish(Group g) {
+        deactivate(g);
+        g.regrowAt = System.currentTimeMillis() + (g.tree() ? treeRegrow : nodeRegrow);
+        dirty = true;
+    }
+
+    private void fell(World w, Player p, Group g) {
+        finish(g);
+        int logs = 0;
+        for (String d : g.data) if (Tag.LOGS.isTagged(Material.valueOf(blockName(d)))) logs++;
+        double dx = g.bx + 0.5 - p.getLocation().getX(), dz = g.bz + 0.5 - p.getLocation().getZ();
+        double len = Math.hypot(dx, dz);
+        if (len < 0.01) { dx = 1; dz = 0; len = 1; }
+        dx /= len; dz /= len;
+        final double fdx = dx, fdz = dz;
+        float qx = (float) fdz, qz = (float) -fdx;
+        Vector3f pivot = new Vector3f(g.bx + 0.5f, g.by, g.bz + 0.5f);
+        List<BlockDisplay> ds = new ArrayList<>();
+        List<Vector3f> corners = new ArrayList<>();
+        int maxH = 1;
+        for (int i = 0; i < g.pos.size(); i++) {
+            int[] q = g.pos.get(i);
+            BlockData bd = Bukkit.createBlockData(g.data.get(i));
+            if (bd instanceof Leaves lv) lv.setPersistent(true);
+            BlockDisplay d = w.spawn(new org.bukkit.Location(w, q[0], q[1], q[2]), BlockDisplay.class, e -> {
+                e.setBlock(bd);
+                e.setPersistent(false);
+                e.setInterpolationDuration(0);
+            });
+            ds.add(d);
+            corners.add(new Vector3f(q[0] - pivot.x, q[1] - pivot.y, q[2] - pivot.z));
+            maxH = Math.max(maxH, q[1] - g.by + 1);
+        }
+        removeBlocks(w, g);
+        w.playSound(new org.bukkit.Location(w, g.bx, g.by + 1, g.bz), Sound.BLOCK_WOOD_BREAK, 1.5f, 0.6f);
+        // stage list: angle in degrees reached, ticks taken
+        final float[][] stages = {{12, 8}, {40, 7}, {78, 5}, {90, 3}, {84, 3}, {90, 3}};
+        runStage(w, g, ds, corners, qx, qz, stages, 0);
+        final int fl = logs, fmaxH = maxH;
+        long total = 0;
+        for (float[] s : stages) total += (long) s[1];
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            org.bukkit.Location land = new org.bukkit.Location(w, g.bx + 0.5 + fdx * fmaxH * 0.6, g.by + 0.5, g.bz + 0.5 + fdz * fmaxH * 0.6);
+            w.playSound(land, Sound.BLOCK_WOOD_FALL, 1.6f, 0.5f);
+            w.playSound(land, Sound.BLOCK_GRASS_BREAK, 1.6f, 0.5f);
+            w.spawnParticle(Particle.CLOUD, land, 25, 1.2, 0.2, 1.2, 0.02);
+            int base = Math.max(6, Math.min(24, fl * 2));
+            drop(w, land, new ItemStack(Material.OAK_PLANKS, Math.max(1, (int) Math.round(base * factor(g)))));
+        }, total - 2);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            for (BlockDisplay d : ds) {
+                if (d.isValid()) {
+                    w.spawnParticle(Particle.BLOCK, d.getLocation().add(0.5, 0.5, 0.5), 2, 0.2, 0.2, 0.2, 0, d.getBlock());
+                    d.remove();
+                }
+            }
+        }, total + 30);
+    }
+
+    private void runStage(World w, Group g, List<BlockDisplay> ds, List<Vector3f> corners, float ax, float az, float[][] stages, int idx) {
+        if (idx >= stages.length) return;
+        float deg = stages[idx][0];
+        int ticks = (int) stages[idx][1];
+        Quaternionf rot = new Quaternionf(new AxisAngle4f((float) Math.toRadians(deg), ax, 0f, az));
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            for (int i = 0; i < ds.size(); i++) {
+                BlockDisplay d = ds.get(i);
+                if (!d.isValid()) continue;
+                Vector3f c = corners.get(i);
+                Vector3f t = new Vector3f(c).rotate(rot).sub(c);
+                d.setInterpolationDelay(0);
+                d.setInterpolationDuration(ticks);
+                d.setTransformation(new Transformation(t, new Quaternionf(rot), new Vector3f(1f, 1f, 1f), new Quaternionf()));
+            }
+            Bukkit.getScheduler().runTaskLater(plugin, () -> runStage(w, g, ds, corners, ax, az, stages, idx + 1), ticks);
+        }, idx == 0 ? 1L : 0L);
+    }
+
+    private void shatter(World w, Player p, Group g) {
+        finish(g);
+        double cx = 0, cy = 0, cz = 0;
+        for (int[] q : g.pos) { cx += q[0] + 0.5; cy += q[1] + 0.5; cz += q[2] + 0.5; }
+        cx /= g.pos.size(); cy /= g.pos.size(); cz /= g.pos.size();
+        org.bukkit.Location center = new org.bukkit.Location(w, cx, cy, cz);
+        List<BlockDisplay> ds = new ArrayList<>();
+        List<Vector3f> outs = new ArrayList<>();
+        for (int i = 0; i < g.pos.size(); i++) {
+            int[] q = g.pos.get(i);
+            BlockData bd = Bukkit.createBlockData(g.data.get(i));
+            BlockDisplay d = w.spawn(new org.bukkit.Location(w, q[0], q[1], q[2]), BlockDisplay.class, e -> { e.setBlock(bd); e.setPersistent(false); e.setInterpolationDuration(0); });
+            ds.add(d);
+            Vector3f o = new Vector3f((float) (q[0] + 0.5 - cx), (float) (q[1] + 0.5 - cy) + 0.4f, (float) (q[2] + 0.5 - cz));
+            if (o.lengthSquared() < 0.01f) o.set(0, 1, 0);
+            o.normalize().mul(1.4f + rnd.nextFloat() * 0.8f);
+            outs.add(o);
+        }
+        removeBlocks(w, g);
+        w.playSound(center, Sound.BLOCK_STONE_BREAK, 1.6f, 0.7f);
+        w.playSound(center, Sound.BLOCK_DEEPSLATE_BREAK, 1.2f, 0.8f);
+        w.spawnParticle(Particle.BLOCK, center, 40, 0.8, 0.6, 0.8, 0.1, Bukkit.createBlockData(g.data.get(0)));
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            for (int i = 0; i < ds.size(); i++) {
+                BlockDisplay d = ds.get(i);
+                if (!d.isValid()) continue;
+                Quaternionf q = new Quaternionf(new AxisAngle4f(rnd.nextFloat() * 3f, rnd.nextFloat(), rnd.nextFloat(), rnd.nextFloat()).normalize());
+                d.setInterpolationDelay(0);
+                d.setInterpolationDuration(14);
+                d.setTransformation(new Transformation(outs.get(i), q, new Vector3f(0.15f, 0.15f, 0.15f), new Quaternionf()));
+            }
+        }, 1L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> { for (BlockDisplay d : ds) if (d.isValid()) d.remove(); }, 18L);
+        int base = switch (g.type) { case "coal" -> 10; case "iron" -> 8; case "sulfur" -> 6; default -> 14; };
+        int n = Math.max(1, (int) Math.round(base * factor(g)));
+        ItemStack main = switch (g.type) {
+            case "coal" -> new ItemStack(Material.COAL, n);
+            case "iron" -> new ItemStack(Material.RAW_IRON, n);
+            case "sulfur" -> SulfurItems.raw(n);
+            default -> new ItemStack(Material.STONE, n);
+        };
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            drop(w, center, main);
+            if (!g.type.equals("stone")) drop(w, center, new ItemStack(Material.STONE, Math.max(1, (int) Math.round(4 * factor(g)))));
+        }, 6L);
+    }
+
+    // ------------------------------------------------------------------ regrow
+
+    private void regrow() {
+        World w = plugin.getMapWorld();
+        if (w == null) return;
+        long now = System.currentTimeMillis();
+        List<Group> snap;
+        synchronized (all) { snap = new ArrayList<>(all); }
+        for (Group g : snap) {
+            if (g.regrowAt == 0 || g.regrowAt > now) continue;
+            if (!w.isChunkLoaded(g.bx >> 4, g.bz >> 4)) continue;
+            boolean busy = false;
+            for (Player p : w.getPlayers()) {
+                if (Math.abs(p.getLocation().getX() - g.bx) < 6 && Math.abs(p.getLocation().getZ() - g.bz) < 6) { busy = true; break; }
+            }
+            if (busy) continue;
+            for (int i = 0; i < g.pos.size(); i++) {
+                int[] p = g.pos.get(i);
+                try {
+                    BlockData bd = Bukkit.createBlockData(g.data.get(i));
+                    if (bd instanceof Leaves lv) lv.setPersistent(true);
+                    w.getBlockAt(p[0], p[1], p[2]).setBlockData(bd, false);
+                } catch (IllegalArgumentException ignored) { }
+            }
+            activate(w, g);
+            dirty = true;
+        }
+    }
+
+    // ------------------------------------------------------------------ saving
+
+    void save() {
+        dirty = false;
+        List<String> out = new ArrayList<>();
+        synchronized (all) {
+            for (Group g : all) {
+                StringBuilder sb = new StringBuilder();
+                sb.append(g.type).append('|').append(g.regrowAt).append('|');
+                for (int i = 0; i < g.pos.size(); i++) {
+                    int[] p = g.pos.get(i);
+                    if (i > 0) sb.append('#');
+                    sb.append(p[0]).append(' ').append(p[1]).append(' ').append(p[2]).append(' ').append(g.data.get(i)).append(' ').append(g.orig.get(i));
+                }
+                out.add(sb.toString());
+            }
+        }
+        try { Files.write(file.toPath(), out, StandardCharsets.UTF_8); } catch (Exception ex) { plugin.getLogger().warning("Could not save gather.txt: " + ex); }
+    }
+
+    private void load() {
+        World w = plugin.getMapWorld();
+        if (w == null || !file.exists()) return;
+        try {
+            for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
+                String[] f = line.split(java.util.regex.Pattern.quote("|"), 3);
+                if (f.length < 3) continue;
+                Group g = new Group(f[0]);
+                g.regrowAt = Long.parseLong(f[1]);
+                for (String e : f[2].split("#")) {
+                    String[] t = e.split(" ");
+                    if (t.length < 5) continue;
+                    int x = Integer.parseInt(t[0]), y = Integer.parseInt(t[1]), z = Integer.parseInt(t[2]);
+                    g.pos.add(new int[]{x, y, z}); g.data.add(t[3]); g.orig.add(t[4]); g.keys.add(key(x, y, z));
+                }
+                if (g.pos.size() < 2) continue;
+                finishSetup(g);
+                long ra = g.regrowAt;
+                if (ra == 0) activate(w, g); else g.regrowAt = ra;
+                synchronized (all) { all.add(g); }
+            }
+        } catch (Exception ex) {
+            plugin.getLogger().warning("Could not read gather.txt: " + ex);
+        }
+    }
+}
