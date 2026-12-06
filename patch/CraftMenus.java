@@ -496,7 +496,7 @@ public final class CraftMenus implements Listener {
 
     private void setButton(Player p) {
         if (!p.isOnline() || p.getOpenInventory().getType() != InventoryType.CRAFTING) return;
-        p.getOpenInventory().getTopInventory().setItem(BTN_SLOT, button());
+        for (int i = 1; i <= 4; i++) p.getOpenInventory().getTopInventory().setItem(i, button());
         p.updateInventory();
     }
 
@@ -512,7 +512,7 @@ public final class CraftMenus implements Listener {
     public void onClose(InventoryCloseEvent e) {
         if (!(e.getPlayer() instanceof Player p)) return;
         if (e.getView().getType() == InventoryType.CRAFTING) {
-            e.getView().getTopInventory().setItem(BTN_SLOT, null);
+            for (int i = 0; i <= 4; i++) e.getView().getTopInventory().setItem(i, null);
         }
         later(p, 3L);
     }
@@ -565,7 +565,7 @@ public final class CraftMenus implements Listener {
             int raw = e.getRawSlot();
             if (e.getClickedInventory() == e.getView().getTopInventory() && raw >= 0 && raw <= 4) {
                 e.setCancelled(true);
-                if (raw == BTN_SLOT && e.getWhoClicked() instanceof Player pl) Bukkit.getScheduler().runTask(plugin, () -> openCraft(pl));
+                if (raw >= 1 && e.getWhoClicked() instanceof Player pl) Bukkit.getScheduler().runTask(plugin, () -> openCraft(pl));
             }
             return;
         }
