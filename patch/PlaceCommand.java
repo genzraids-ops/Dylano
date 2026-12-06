@@ -40,9 +40,10 @@ public final class PlaceCommand extends Command {
     @Override
     public List<String> tabComplete(CommandSender s, String alias, String[] a) {
         List<String> out = new ArrayList<>();
-        if (a.length == 1) { out.add("tree"); out.add("node"); out.add("undo"); out.add("size"); out.add("regrow"); }
+        if (a.length == 1) { out.add("tree"); out.add("node"); out.add("undo"); out.add("remove"); out.add("size"); out.add("regrow"); }
         else if (a.length == 2) {
             if (a[0].equalsIgnoreCase("regrow")) { out.add("tree"); out.add("node"); }
+            else if (a[0].equalsIgnoreCase("remove")) { out.add("5"); out.add("20"); out.add("50"); }
             else if (a[0].equalsIgnoreCase("size")) { out.add("0.5"); out.add("1"); }
             else for (String t : a[0].equalsIgnoreCase("tree") ? TREES : NODES) out.add(t);
         }
@@ -65,6 +66,23 @@ public final class PlaceCommand extends Command {
             List<Gather.Group> last = history.pop();
             for (Gather.Group gr : last) gather.remove(w, gr);
             msg(p, last.size() + " geplaatste item(s) weggehaald.");
+            return true;
+        }
+        if (a.length >= 1 && a[0].equalsIgnoreCase("remove")) {
+            if (a.length == 1) {
+                Block tb = p.getTargetBlockExact(10);
+                Gather.Group gr = tb == null ? null : gather.at(tb);
+                if (gr == null) { msg(p, "Kijk naar een geplaatste boom of node (binnen 10 blokken)."); return true; }
+                gather.remove(w, gr);
+                msg(p, "Weggehaald.");
+                return true;
+            }
+            int rad;
+            try { rad = Math.max(1, Math.min(300, Integer.parseInt(a[1]))); } catch (NumberFormatException ex) { msg(p, "Geef een radius, bijvoorbeeld /genzplace remove 20"); return true; }
+            String only = a.length > 2 ? a[2].toLowerCase(Locale.ROOT) : "all";
+            List<Gather.Group> hit = gather.near(p.getLocation().getX(), p.getLocation().getZ(), rad, only);
+            for (Gather.Group gr : hit) gather.remove(w, gr);
+            msg(p, hit.size() + " weggehaald binnen " + rad + " blokken.");
             return true;
         }
         if (a.length >= 1 && a[0].equalsIgnoreCase("size")) {
@@ -93,7 +111,7 @@ public final class PlaceCommand extends Command {
             msg(p, "Gebruik: /genzplace tree <random|oak|birch|big|1-5> [aantal] [radius]");
             msg(p, "         /genzplace node <random|stone|coal|iron|sulfur> [aantal] [radius]");
             msg(p, "Zonder aantal: 1 op het blok waar je naar kijkt. Met aantal: verspreid om je heen.");
-            msg(p, "/genzplace undo = laatste keer weghalen | /genzplace size <0.2-3> = node-grootte | /genzplace regrow tree|node <minuten>");
+            msg(p, "/genzplace undo = laatste keer weghalen | /genzplace remove [radius] [tree|node] = die waar je naar kijkt of alles om je heen weghalen | /genzplace size <0.2-3> = node-grootte | /genzplace regrow tree|node <minuten>");
             return true;
         }
         boolean tree = a[0].equalsIgnoreCase("tree");
