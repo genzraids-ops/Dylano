@@ -63,6 +63,8 @@ public final class Gather implements Listener {
         int[] face;      // nx, ny, nz
         int lastFace = -1;
         int bx, by, bz;  // base (lowest block)
+        double px, pz;   // where the player stands (the marker is put on a side that player can see)
+        boolean hasView;
         final Map<UUID, ItemDisplay> shown = new HashMap<>();
         final Map<UUID, Long> seen = new HashMap<>();
         Group(String type) { this.type = type; }
@@ -161,6 +163,11 @@ public final class Gather implements Listener {
     // ------------------------------------------------------------------ marker
 
     private void relocate(World w, Group g) {
+        relocate0(w, g, g.hasView);
+        if (g.marker == null && g.hasView) relocate0(w, g, false);
+    }
+
+    private void relocate0(World w, Group g, boolean viewOnly) {
         List<int[]> cand = new ArrayList<>();
         int[][] dirs = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}};
         for (int i = 0; i < g.pos.size(); i++) {
@@ -172,6 +179,7 @@ public final class Gather implements Listener {
                 int[] n = dirs[d];
                 int nx = p[0] + n[0], ny = p[1] + n[1], nz = p[2] + n[2];
                 if (g.keys.contains(key(nx, ny, nz))) continue;
+                if (viewOnly && n[1] == 0 && n[0] * (g.px - (p[0] + 0.5)) + n[2] * (g.pz - (p[2] + 0.5)) < -0.1) continue;
                 if (!w.isChunkLoaded(nx >> 4, nz >> 4)) continue;
                 if (w.getBlockAt(nx, ny, nz).getType().isSolid()) continue;
                 cand.add(new int[]{p[0], p[1], p[2], n[0], n[1], n[2]});
@@ -280,6 +288,7 @@ public final class Gather implements Listener {
         Long last = cool.get(p.getUniqueId());
         if (last != null && now - last < 450) return;
         cool.put(p.getUniqueId(), now);
+        g.px = p.getLocation().getX(); g.pz = p.getLocation().getZ(); g.hasView = true;
         String tool = p.getInventory().getItemInMainHand().getType().name();
         boolean axe = tool.endsWith("_AXE"), pick = tool.endsWith("_PICKAXE");
         if (g.tree() ? !(axe || pick) : !pick) {
