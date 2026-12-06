@@ -274,11 +274,20 @@ public final class CraftMenus implements Listener {
 
     private int qty(Player p) { return Math.max(1, Math.min(20, qtyOf.getOrDefault(p.getUniqueId(), 1))); }
 
-    private char bgChar(Player p) { return (char) (0xE010 + Math.max(1, Math.min(5, curCat(p))) - 1); }
+    private Component craftTitle(Player p) {
+        int cc = Math.max(1, Math.min(5, curCat(p)));
+        StringBuilder sb = new StringBuilder();
+        sb.append((char) 0xE004);
+        for (int r = 0; r < 3; r++) {
+            for (int k = 0; k < 3; k++) sb.append((char) (0xE100 + (cc - 1) * 16 + r * 3 + k));
+            sb.append((char) 0xE005);
+        }
+        return Component.text(sb.toString()).color(NamedTextColor.WHITE).font(FONT);
+    }
 
     void openCraft(Player p) {
         Holder h = new Holder(0);
-        h.inv = Bukkit.createInventory(h, 54, title((char) 0xE004, bgChar(p)));
+        h.inv = Bukkit.createInventory(h, 54, craftTitle(p));
         fillCraft(p, h.inv);
         p.openInventory(h.inv);
     }
