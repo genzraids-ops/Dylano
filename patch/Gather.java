@@ -12,6 +12,10 @@ import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.type.Leaves;
 import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.NamespacedKey;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -59,6 +63,8 @@ public final class Gather implements Listener {
         int[] face;      // nx, ny, nz
         int lastFace = -1;
         int bx, by, bz;  // base (lowest block)
+        final Map<UUID, ItemDisplay> shown = new HashMap<>();
+        final Map<UUID, Long> seen = new HashMap<>();
         Group(String type) { this.type = type; }
         boolean tree() { return type.equals("tree"); }
     }
@@ -70,7 +76,7 @@ public final class Gather implements Listener {
     private final Map<Long, Group> byBlock = new ConcurrentHashMap<>();
     private final Map<Long, List<Group>> byChunk = new ConcurrentHashMap<>();
     private final Map<UUID, Long> cool = new HashMap<>();
-    private final long treeRegrow, nodeRegrow;
+    private volatile long treeRegrow, nodeRegrow;
     private volatile boolean dirty;
 
     Gather(GenzMapPlugin plugin) {
@@ -78,6 +84,7 @@ public final class Gather implements Listener {
         this.file = new File(plugin.getDataFolder(), "gather.txt");
         this.treeRegrow = Math.max(1L, plugin.getConfig().getLong("tree-regrow-minutes", 20L)) * 60_000L;
         this.nodeRegrow = Math.max(1L, plugin.getConfig().getLong("node-regrow-minutes", 10L)) * 60_000L;
+        Nodes.SIZE = Math.max(0.2, Math.min(3.0, plugin.getConfig().getDouble("node-size", 0.5)));
         Bukkit.getScheduler().runTaskLater(plugin, this::load, 60L);
         Bukkit.getScheduler().runTaskTimer(plugin, this::markers, 40L, 8L);
         Bukkit.getScheduler().runTaskTimer(plugin, this::regrow, 200L, 100L);
@@ -90,7 +97,7 @@ public final class Gather implements Listener {
     // ------------------------------------------------------------------ creating
 
     /** Registers a freshly placed tree (kind "tree") or node ("stone", "coal", "iron", "sulfur"). orig = what was there before (nodes only). */
-    void create(World w, String type, List<Block> blocks, Map<Long, String> orig) {
+    Group create(World w, String type, List<Block> blocks, Map<Long, String> orig) {
         Group g = new Group(type);
         for (Block b : blocks) {
             long k = key(b.getX(), b.getY(), b.getZ());
@@ -104,11 +111,26 @@ public final class Gather implements Listener {
             String o = g.tree() ? "minecraft:air" : orig.getOrDefault(k, "minecraft:air");
             g.orig.add(o);
         }
-        if (g.pos.size() < 2) return;
+        if (g.pos.size() < 2) return null;
         finishSetup(g);
         activate(w, g);
         synchronized (all) { all.add(g); }
         dirty = true;
+        return g;
+    }
+
+    /** Takes a placed tree or node away again (undo). */
+    void remove(World w, Group g) {
+        deactivate(g);
+        hideMarkers(g);
+        removeBlocks(w, g);
+        synchronized (all) { all.remove(g); }
+        dirty = true;
+    }
+
+    void setRegrowMinutes(boolean tree, long minutes) {
+        long ms = Math.max(1L, minutes) * 60_000L;
+        if (tree) treeRegrow = ms; else nodeRegrow = ms;
     }
 
     private void finishSetup(Group g) {
@@ -182,42 +204,52 @@ public final class Gather implements Listener {
     }
 
     private void markers() {
-        World w = plugin.getMapWorld();
-        if (w == null) return;
-        for (Player p : w.getPlayers()) {
-            int pcx = p.getLocation().getBlockX() >> 4, pcz = p.getLocation().getBlockZ() >> 4;
-            for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
-                List<Group> l = byChunk.get(((long) (pcx + dx) << 32) ^ ((pcz + dz) & 0xffffffffL));
-                if (l == null) continue;
-                for (Group g : new ArrayList<>(l)) {
-                    if (g.regrowAt != 0) continue;
-                    if (g.marker == null) relocate(w, g);
-                    if (g.marker == null) continue;
-                    if (p.getLocation().distanceSquared(new org.bukkit.Location(w, g.marker[0], g.marker[1], g.marker[2])) > 26 * 26) continue;
-                    draw(p, g);
+        long now = System.currentTimeMillis();
+        List<Group> snap;
+        synchronized (all) { snap = new ArrayList<>(all); }
+        for (Group g : snap) {
+            if (g.shown.isEmpty()) continue;
+            java.util.Iterator<Map.Entry<UUID, ItemDisplay>> it = g.shown.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<UUID, ItemDisplay> en = it.next();
+                Long s = g.seen.get(en.getKey());
+                if (s == null || now - s > 4500 || g.regrowAt != 0 || Bukkit.getPlayer(en.getKey()) == null || !en.getValue().isValid()) {
+                    en.getValue().remove();
+                    it.remove();
+                    g.seen.remove(en.getKey());
                 }
             }
         }
     }
 
-    private void draw(Player p, Group g) {
-        double[] uv = tangents(g.face[0], g.face[1], g.face[2]);
-        double ox = g.marker[0] + g.face[0] * 0.03, oy = g.marker[1] + g.face[1] * 0.03, oz = g.marker[2] + g.face[2] * 0.03;
-        if (g.tree()) {
-            Particle.DustOptions red = new Particle.DustOptions(Color.fromRGB(220, 25, 25), 1.25f);
-            for (int i = -3; i <= 3; i++) {
-                double t = i * 0.06;
-                for (int s = -1; s <= 1; s += 2) {
-                    double a = t, b = t * s;
-                    p.spawnParticle(Particle.DUST, ox + uv[0] * a + uv[3] * b, oy + uv[1] * a + uv[4] * b, oz + uv[2] * a + uv[5] * b, 1, 0, 0, 0, 0, red);
-                }
-            }
-        } else {
-            double sx = ox + g.face[0] * 0.1, sy = oy + g.face[1] * 0.1, sz = oz + g.face[2] * 0.1;
-            p.spawnParticle(Particle.END_ROD, sx, sy, sz, 1, 0.02, 0.02, 0.02, 0.0);
-            p.spawnParticle(Particle.DUST, sx, sy, sz, 2, 0.05, 0.05, 0.05, 0, new Particle.DustOptions(Color.fromRGB(255, 190, 70), 1.4f));
-            if (rnd.nextInt(3) == 0) p.spawnParticle(Particle.ELECTRIC_SPARK, sx, sy, sz, 4, 0.12, 0.12, 0.12, 0.02);
-        }
+    /** Shows the marker (red X / star) to this player only, at the group's current marker spot. */
+    private void showMarker(World w, Player p, Group g) {
+        if (g.marker == null) return;
+        g.seen.put(p.getUniqueId(), System.currentTimeMillis());
+        org.bukkit.Location at = new org.bukkit.Location(w, g.marker[0] + g.face[0] * 0.08, g.marker[1] + g.face[1] * 0.08, g.marker[2] + g.face[2] * 0.08);
+        ItemDisplay d = g.shown.get(p.getUniqueId());
+        if (d != null && d.isValid()) { d.teleport(at); return; }
+        ItemStack it = new ItemStack(Material.PAPER);
+        ItemMeta m = it.getItemMeta();
+        m.setItemModel(new NamespacedKey("genzmap", g.tree() ? "marker_x" : "marker_star"));
+        it.setItemMeta(m);
+        ItemDisplay nd = w.spawn(at, ItemDisplay.class, e -> {
+            e.setItemStack(it);
+            e.setBillboard(Display.Billboard.CENTER);
+            e.setBrightness(new Display.Brightness(15, 15));
+            e.setViewRange(0.6f);
+            e.setPersistent(false);
+            e.setVisibleByDefault(false);
+            e.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(0.75f, 0.75f, 0.75f), new Quaternionf()));
+        });
+        p.showEntity(plugin, nd);
+        g.shown.put(p.getUniqueId(), nd);
+    }
+
+    private void hideMarkers(Group g) {
+        for (ItemDisplay d : g.shown.values()) if (d.isValid()) d.remove();
+        g.shown.clear();
+        g.seen.clear();
     }
 
     // ------------------------------------------------------------------ hitting
@@ -276,6 +308,7 @@ public final class Gather implements Listener {
         } else {
             p.sendActionBar(Component.text("Mis, sla op het " + (g.tree() ? "kruis" : "licht")));
         }
+        showMarker(w, p, g);
     }
 
     // ------------------------------------------------------------------ results
@@ -297,6 +330,7 @@ public final class Gather implements Listener {
 
     private void finish(Group g) {
         deactivate(g);
+        hideMarkers(g);
         g.regrowAt = System.currentTimeMillis() + (g.tree() ? treeRegrow : nodeRegrow);
         dirty = true;
     }
