@@ -28,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** The generated world cannot be broken. Only blocks that players placed (or grew from a sapling) can be broken. */
 public final class BlockGuard implements Listener {
+    static BlockGuard INSTANCE;
     private final GenzMapPlugin plugin;
     private final NamespacedKey key;
     private final Map<Long, Set<Integer>> cache = new ConcurrentHashMap<>();
@@ -35,6 +36,7 @@ public final class BlockGuard implements Listener {
     BlockGuard(GenzMapPlugin plugin) {
         this.plugin = plugin;
         this.key = new NamespacedKey(plugin, "placed");
+        INSTANCE = this;
     }
 
     private boolean inMap(Block b) {
@@ -66,14 +68,24 @@ public final class BlockGuard implements Listener {
         synchronized (s) { return s.contains(local(b)); }
     }
 
-    private void mark(List<Block> blocks) {
+    void markAll(List<Block> blocks) {
+        java.util.Map<Long, Chunk> changed = new java.util.HashMap<>();
         for (Block b : blocks) {
             Chunk c = b.getChunk();
             Set<Integer> s = set(c);
-            synchronized (s) {
-                if (s.add(local(b))) save(c, s);
-            }
+            synchronized (s) { if (s.add(local(b))) changed.put(ck(c.getX(), c.getZ()), c); }
         }
+        for (Chunk c : changed.values()) {
+            Set<Integer> s = set(c);
+            synchronized (s) { save(c, s); }
+        }
+    }
+
+    private void mark(List<Block> blocks) { markAll(blocks); }
+
+    /** Marks one block as player-owned (used when a broken resource block grows back). */
+    static void markPlaced(Block b) {
+        if (INSTANCE != null && INSTANCE.inMap(b)) INSTANCE.markAll(List.of(b));
     }
 
     private void unmark(Block b) {
