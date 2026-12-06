@@ -14,13 +14,16 @@ public final class Nodes {
     /** Every block that belongs to a node (position -> block data), so a broken block can grow back later. */
     static final ConcurrentHashMap<Long, String> REG = new ConcurrentHashMap<>();
 
+    /** Size of a node: 1.0 is the old big size, the default is half of that. Set with /genzplace size. */
+    static volatile double SIZE = 0.5;
+
     static long key(int x, int y, int z) {
         return ((long) (x + 33554432) & 0x3FFFFFF) | (((long) (y + 2048) & 0xFFF) << 26) | (((long) (z + 33554432) & 0x3FFFFFF) << 38);
     }
 
     /** kind: 0 stone, 1 coal, 2 iron, 3 sulfur. (x, y, z) = the grass block under the middle of the node. */
     static void place(LimitedRegion region, int x, int y, int z, int kind, Random r) {
-        double rx = 1.7 + r.nextDouble() * 1.3, rz = rx * (0.8 + r.nextDouble() * 0.4), ry = 1.4 + r.nextDouble() * 0.9;
+        double rx = (1.7 + r.nextDouble() * 1.3) * SIZE, rz = rx * (0.8 + r.nextDouble() * 0.4), ry = (1.4 + r.nextDouble() * 0.9) * SIZE;
         int R = (int) Math.ceil(Math.max(rx, rz)) + 1;
         Material ore = switch (kind) {
             case 1 -> Material.COAL_ORE;
