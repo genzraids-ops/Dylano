@@ -33,8 +33,11 @@ public final class BlockGuard implements Listener {
     private final NamespacedKey key;
     private final Map<Long, Set<Integer>> cache = new ConcurrentHashMap<>();
 
-    BlockGuard(GenzMapPlugin plugin) {
+    private final TreeManager trees;
+
+    BlockGuard(GenzMapPlugin plugin, TreeManager trees) {
         this.plugin = plugin;
+        this.trees = trees;
         this.key = new NamespacedKey(plugin, "placed");
         INSTANCE = this;
     }
@@ -117,6 +120,18 @@ public final class BlockGuard implements Listener {
     public void onBreak(BlockBreakEvent e) {
         Block b = e.getBlock();
         if (!inMap(b) || e.getPlayer().hasPermission("genzmap.bypass")) return;
+        if (b.getType() == org.bukkit.Material.CACTUS && !placed(b)) {
+            // natural cactus can be cut (a custom food will be added later); the whole stack grows back slowly
+            e.setDropItems(false);
+            long delay = 30L * 60_000L;
+            Block c = b;
+            while (c.getType() == org.bukkit.Material.CACTUS) {
+                trees.schedule(c.getWorld().getName(), c.getX(), c.getY(), c.getZ(), c.getBlockData().getAsString(), delay);
+                if (c != b) c.setType(org.bukkit.Material.AIR, false);
+                c = c.getRelative(0, 1, 0);
+            }
+            return;
+        }
         if (placed(b)) unmark(b);
         else e.setCancelled(true);
     }
