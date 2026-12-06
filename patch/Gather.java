@@ -84,8 +84,8 @@ public final class Gather implements Listener {
     Gather(GenzMapPlugin plugin) {
         this.plugin = plugin;
         this.file = new File(plugin.getDataFolder(), "gather.txt");
-        this.treeRegrow = Math.max(1L, plugin.getConfig().getLong("tree-regrow-minutes", 20L)) * 60_000L;
-        this.nodeRegrow = Math.max(1L, plugin.getConfig().getLong("node-regrow-minutes", 10L)) * 60_000L;
+        this.treeRegrow = Math.max(1L, plugin.getConfig().getLong("tree-regrow-minutes", 15L)) * 60_000L;
+        this.nodeRegrow = Math.max(1L, plugin.getConfig().getLong("node-regrow-minutes", 15L)) * 60_000L;
         Nodes.SIZE = Math.max(0.2, Math.min(3.0, plugin.getConfig().getDouble("node-size", 0.5)));
         Bukkit.getScheduler().runTaskLater(plugin, this::load, 60L);
         Bukkit.getScheduler().runTaskTimer(plugin, this::markers, 40L, 8L);
