@@ -176,6 +176,7 @@ public final class TreeManager implements Listener {
                 BlockData bd = Bukkit.createBlockData(en.data);
                 if (bd instanceof Leaves lv) lv.setPersistent(true);
                 b.setBlockData(bd, false);
+                BlockGuard.markPlaced(b);
             } catch (IllegalArgumentException ignored) { }
         }
         queue.addAll(retry);
