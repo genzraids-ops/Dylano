@@ -120,7 +120,7 @@ public final class PlaceCommand extends Command {
         }
         if (custom >= 0 && TreeShapes.place(region, x, y + 1, z, custom, rnd)) return true;
         if (vanilla == null) vanilla = TreeType.TREE;
-        return w.generateTree(new Location(w, x, y + 1, z), rnd, vanilla, st -> touched.add(st.getBlock()));
+        return w.generateTree(new Location(w, x, y + 1, z), rnd, vanilla, (java.util.function.Predicate<org.bukkit.block.BlockState>) st -> { touched.add(st.getBlock()); return true; });
     }
 
     private boolean placeNode(LimitedRegion region, String type, int x, int y, int z) {
