@@ -86,7 +86,7 @@ public final class PlaceCommand extends Command {
                     plugin.saveConfig();
                 } catch (NumberFormatException ex) { msg(p, "Geef een aantal minuten."); return true; }
             }
-            msg(p, "Terugkomen: bomen " + plugin.getConfig().getLong("tree-regrow-minutes", 20L) + " min, nodes " + plugin.getConfig().getLong("node-regrow-minutes", 10L) + " min. Wijzig met /genzplace regrow tree|node <minuten>.");
+            msg(p, "Terugkomen: bomen " + plugin.getConfig().getLong("tree-regrow-minutes", 15L) + " min, nodes " + plugin.getConfig().getLong("node-regrow-minutes", 15L) + " min. Wijzig met /genzplace regrow tree|node <minuten>.");
             return true;
         }
         if (a.length < 2 || !(a[0].equalsIgnoreCase("tree") || a[0].equalsIgnoreCase("node"))) {
