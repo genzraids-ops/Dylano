@@ -79,6 +79,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
             nodes = new NodeManager(this, trees);
             getServer().getPluginManager().registerEvents(nodes, this);
             SulfurItems.register(this);
+            getServer().getPluginManager().registerEvents(new CraftMenus(this), this);
             menu = new MapMenu(this, md, builds);
             getServer().getPluginManager().registerEvents(menu, this);
         }
