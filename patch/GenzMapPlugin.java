@@ -78,7 +78,9 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
             getServer().getPluginManager().registerEvents(trees, this);
             nodes = new NodeManager(this, trees);
             getServer().getPluginManager().registerEvents(nodes, this);
-            getServer().getPluginManager().registerEvents(new BlockGuard(this), this);
+            BlockGuard guard = new BlockGuard(this);
+            getServer().getPluginManager().registerEvents(guard, this);
+            Bukkit.getCommandMap().register("genzmap", new PlaceCommand(this, guard));
             SulfurItems.register(this);
             getServer().getPluginManager().registerEvents(new CraftMenus(this), this);
             menu = new MapMenu(this, md, builds);
