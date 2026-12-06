@@ -267,14 +267,51 @@ public final class CraftMenus implements Listener {
 
     private int qty(Player p) { return Math.max(1, Math.min(20, qtyOf.getOrDefault(p.getUniqueId(), 1))); }
 
+    // art regions: {x0 (gui, absolute), cols, rows, first char, chars per variant}
+    private static final int[][] REG = {{85, 3, 3, 0xE400, 18}, {333, 3, 3, 0xE490, 18}, {529, 3, 3, 0xE4D8, 18}};
+    private static final int CHEST_X = 339;
+
+    private int effSelIndex(Player p) {
+        List<Rec> shown = recs(p);
+        Rec s0 = selectedRec(p);
+        Rec sel = s0;
+        boolean in = false;
+        for (Rec x : shown) if (x.id() == s0.id()) in = true;
+        if (!in && !shown.isEmpty()) sel = shown.get(0);
+        for (int i = 0; i < RECIPES.length; i++) if (RECIPES[i].id() == sel.id()) return i;
+        return 0;
+    }
+
+    private void mv(StringBuilder sb, int[] cur, int to) {
+        int d = to - cur[0];
+        while (d != 0) {
+            int a = Math.abs(d), i = 9;
+            while (i > 0 && (1 << i) > a) i--;
+            sb.append((char) ((d > 0 ? 0xE010 : 0xE020) + i));
+            d += d > 0 ? -(1 << i) : (1 << i);
+        }
+        cur[0] = to;
+    }
+
+    private void region(StringBuilder sb, int[] cur, int reg, int v) {
+        int[] g = REG[reg];
+        int x0 = g[0] - CHEST_X;
+        for (int pass = 0; pass < 2; pass++) {
+            for (int r = 0; r < g[2]; r++) {
+                mv(sb, cur, x0 + pass * 42);
+                for (int c = 0; c < g[1]; c++) sb.append((char) (g[3] + v * g[4] + pass * g[2] * g[1] + r * g[1] + c));
+                cur[0] += 85 * g[1];
+            }
+        }
+    }
+
     private Component craftTitle(Player p) {
         int cc = Math.max(1, Math.min(4, curCat(p)));
         StringBuilder sb = new StringBuilder();
-        sb.append((char) 0xE004);
-        for (int r = 0; r < 3; r++) {
-            for (int k = 0; k < 3; k++) sb.append((char) (0xE100 + (cc - 1) * 16 + r * 3 + k));
-            sb.append((char) 0xE005);
-        }
+        int[] cur = {8};
+        region(sb, cur, 0, effSelIndex(p));
+        region(sb, cur, 1, cc - 1);
+        region(sb, cur, 2, effSelIndex(p));
         return Component.text(sb.toString()).color(NamedTextColor.WHITE).font(FONT);
     }
 
@@ -596,7 +633,7 @@ public final class CraftMenus implements Listener {
     private void pick(Player p, Holder h, List<Rec> l, int i) {
         if (i >= l.size()) return;
         selected.put(p.getUniqueId(), l.get(i).id());
-        fillCraft(p, h.inv);
+        openCraft(p);
     }
 
     @EventHandler
