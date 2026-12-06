@@ -268,7 +268,7 @@ public final class CraftMenus implements Listener {
     private int qty(Player p) { return Math.max(1, Math.min(20, qtyOf.getOrDefault(p.getUniqueId(), 1))); }
 
     // art regions: {x0 (gui, absolute), cols, rows, first char, chars per variant}
-    private static final int[][] REG = {{85, 3, 3, 0xE400, 18}, {333, 3, 3, 0xE490, 18}, {529, 3, 3, 0xE4D8, 18}};
+    private static final int[][] REG = {{85, 3, 4, 0xE400, 24}, {333, 3, 4, 0xE460, 24}, {529, 3, 4, 0xE4C0, 24}};
     private static final int CHEST_X = 339;
 
     private int effSelIndex(Player p) {
@@ -309,7 +309,7 @@ public final class CraftMenus implements Listener {
         int cc = Math.max(1, Math.min(4, curCat(p)));
         StringBuilder sb = new StringBuilder();
         int[] cur = {8};
-        region(sb, cur, 0, effSelIndex(p));
+        region(sb, cur, 0, cc - 1);
         region(sb, cur, 1, cc - 1);
         region(sb, cur, 2, effSelIndex(p));
         return Component.text(sb.toString()).color(NamedTextColor.WHITE).font(FONT);
