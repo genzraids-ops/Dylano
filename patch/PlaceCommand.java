@@ -25,6 +25,7 @@ public final class PlaceCommand extends Command {
     private final BlockGuard guard;
     private final Gather gather;
     private final Random rnd = new Random();
+    private final java.util.ArrayDeque<List<Gather.Group>> history = new java.util.ArrayDeque<>();
 
     PlaceCommand(GenzMapPlugin plugin, BlockGuard guard, Gather gather) {
         super("genzplace", "Place trees and resource nodes", "/genzplace <tree|node> <type> [count] [radius]", List.of("plaats"));
@@ -39,8 +40,12 @@ public final class PlaceCommand extends Command {
     @Override
     public List<String> tabComplete(CommandSender s, String alias, String[] a) {
         List<String> out = new ArrayList<>();
-        if (a.length == 1) { out.add("tree"); out.add("node"); }
-        else if (a.length == 2) for (String t : a[0].equalsIgnoreCase("tree") ? TREES : NODES) out.add(t);
+        if (a.length == 1) { out.add("tree"); out.add("node"); out.add("undo"); out.add("size"); out.add("regrow"); }
+        else if (a.length == 2) {
+            if (a[0].equalsIgnoreCase("regrow")) { out.add("tree"); out.add("node"); }
+            else if (a[0].equalsIgnoreCase("size")) { out.add("0.5"); out.add("1"); }
+            else for (String t : a[0].equalsIgnoreCase("tree") ? TREES : NODES) out.add(t);
+        }
         else if (a.length == 3) { out.add("1"); out.add("10"); out.add("50"); }
         else if (a.length == 4) { out.add("20"); out.add("40"); out.add("80"); }
         String last = a.length == 0 ? "" : a[a.length - 1].toLowerCase(Locale.ROOT);
@@ -55,10 +60,40 @@ public final class PlaceCommand extends Command {
         if (!(s instanceof Player p) || !p.isOp()) { msg(s, "Alleen voor ops."); return true; }
         World w = plugin.getMapWorld();
         if (w == null || !p.getWorld().equals(w)) { msg(p, "Dit kan alleen in de wereld genzmap."); return true; }
+        if (a.length >= 1 && a[0].equalsIgnoreCase("undo")) {
+            if (history.isEmpty()) { msg(p, "Niets om ongedaan te maken."); return true; }
+            List<Gather.Group> last = history.pop();
+            for (Gather.Group gr : last) gather.remove(w, gr);
+            msg(p, last.size() + " geplaatste item(s) weggehaald.");
+            return true;
+        }
+        if (a.length >= 1 && a[0].equalsIgnoreCase("size")) {
+            if (a.length >= 2) {
+                try { Nodes.SIZE = Math.max(0.2, Math.min(3.0, Double.parseDouble(a[1]))); } catch (NumberFormatException ex) { msg(p, "Geef een getal, bijvoorbeeld 0.5"); return true; }
+                plugin.getConfig().set("node-size", Nodes.SIZE);
+                plugin.saveConfig();
+            }
+            msg(p, "Node-grootte: " + Nodes.SIZE + " (1.0 = de oude grote nodes, 0.2 tot 3.0). Geldt voor nieuwe nodes.");
+            return true;
+        }
+        if (a.length >= 1 && a[0].equalsIgnoreCase("regrow")) {
+            if (a.length >= 3 && (a[1].equalsIgnoreCase("tree") || a[1].equalsIgnoreCase("node"))) {
+                try {
+                    long mins = Math.max(1L, Long.parseLong(a[2]));
+                    boolean tr = a[1].equalsIgnoreCase("tree");
+                    gather.setRegrowMinutes(tr, mins);
+                    plugin.getConfig().set(tr ? "tree-regrow-minutes" : "node-regrow-minutes", mins);
+                    plugin.saveConfig();
+                } catch (NumberFormatException ex) { msg(p, "Geef een aantal minuten."); return true; }
+            }
+            msg(p, "Terugkomen: bomen " + plugin.getConfig().getLong("tree-regrow-minutes", 20L) + " min, nodes " + plugin.getConfig().getLong("node-regrow-minutes", 10L) + " min. Wijzig met /genzplace regrow tree|node <minuten>.");
+            return true;
+        }
         if (a.length < 2 || !(a[0].equalsIgnoreCase("tree") || a[0].equalsIgnoreCase("node"))) {
             msg(p, "Gebruik: /genzplace tree <random|oak|birch|big|1-5> [aantal] [radius]");
             msg(p, "         /genzplace node <random|stone|coal|iron|sulfur> [aantal] [radius]");
             msg(p, "Zonder aantal: 1 op het blok waar je naar kijkt. Met aantal: verspreid om je heen.");
+            msg(p, "/genzplace undo = laatste keer weghalen | /genzplace size <0.2-3> = node-grootte | /genzplace regrow tree|node <minuten>");
             return true;
         }
         boolean tree = a[0].equalsIgnoreCase("tree");
@@ -69,6 +104,7 @@ public final class PlaceCommand extends Command {
             if (a.length > 3) radius = Math.max(3, Math.min(250, Integer.parseInt(a[3])));
         } catch (NumberFormatException ex) { msg(p, "Aantal en radius moeten getallen zijn."); return true; }
         int done = 0, tries = 0;
+        List<Gather.Group> batch = new ArrayList<>();
         List<int[]> used = new ArrayList<>();
         int gap = tree ? 4 : 8;
         while (done < count && tries < count * 25) {
@@ -103,9 +139,11 @@ public final class PlaceCommand extends Command {
             if (ok) {
                 done++; used.add(new int[]{x, z});
                 for (Block b : touched) if (b.getBlockData() instanceof Leaves lv && !lv.isPersistent()) { lv.setPersistent(true); b.setBlockData(lv, false); }
-                gather.create(w, kind, touched, orig);
+                Gather.Group gg = gather.create(w, kind, touched, orig);
+                if (gg != null) batch.add(gg);
             }
         }
+        if (!batch.isEmpty()) { history.push(batch); while (history.size() > 30) history.removeLast(); }
         msg(p, done + " " + (tree ? "boom/bomen" : "node(s)") + " geplaatst" + (done < count ? " (van " + count + ", de rest paste niet)" : "") + ".");
         return true;
     }
