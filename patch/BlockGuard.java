@@ -144,12 +144,12 @@ public final class BlockGuard implements Listener {
     private static boolean soft(org.bukkit.Material m) {
         String n = m.name();
         if (n.endsWith("_LEAVES") || n.endsWith("_SAPLING")) return true;
-        if (org.bukkit.Tag.FLOWERS.isTagged(m) || org.bukkit.Tag.TALL_FLOWERS.isTagged(m)) return true;
+        if (org.bukkit.Tag.FLOWERS.isTagged(m)) return true;
         switch (n) {
             case "SHORT_GRASS": case "TALL_GRASS": case "FERN": case "LARGE_FERN": case "DEAD_BUSH":
             case "SWEET_BERRY_BUSH": case "VINE": case "BROWN_MUSHROOM": case "RED_MUSHROOM": case "LILY_PAD":
             case "SUGAR_CANE": case "SEAGRASS": case "TALL_SEAGRASS": case "LEAF_LITTER": case "BUSH":
-            case "FIREFLY_BUSH": case "PINK_PETALS": case "WILDFLOWERS": case "SNOW":
+            case "SUNFLOWER": case "LILAC": case "ROSE_BUSH": case "PEONY": case "FIREFLY_BUSH": case "PINK_PETALS": case "WILDFLOWERS": case "SNOW":
                 return true;
             default:
                 return false;
