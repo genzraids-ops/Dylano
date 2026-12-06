@@ -16,6 +16,11 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemFlag;
@@ -29,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** /craft (workbench levels, tools, medical) and /defense (craft defense blocks): chest menus drawn by the resource pack. */
 public final class CraftMenus implements Listener {
@@ -36,17 +42,17 @@ public final class CraftMenus implements Listener {
     private static final LegacyComponentSerializer LEG = LegacyComponentSerializer.legacyAmpersand();
 
     /** A recipe of the /craft menu. cost = "key:amount,key:amount" (wood, iron, string, scrap). */
-    private record Rec(int id, int cat, String name, String desc, String model, Material base, String cost, int level, int unlock) {}
+    private record Rec(int id, int cat, String name, String desc, String model, Material base, String cost, int level, int unlock, int time) {}
 
     private static final Rec[] RECIPES = {
-            new Rec(1, 1, "&6Workbench Level 1", "&7Unlocks the Level 1 recipes.", "workbench1", Material.CRAFTING_TABLE, "wood:200,iron:50,scrap:30", 0, 0),
-            new Rec(2, 1, "&6Workbench Level 2", "&7Unlocks the Level 2 recipes.", "workbench2", Material.SMITHING_TABLE, "wood:300,iron:150,scrap:100", 1, 0),
-            new Rec(3, 1, "&6Workbench Level 3", "&7Unlocks the Level 3 recipes.", "workbench3", Material.ANVIL, "iron:500,scrap:250", 2, 0),
-            new Rec(10, 2, "&fHatchet", "&7Chops trees fast.", "hatchet", Material.IRON_AXE, "wood:50,iron:20", 1, 20),
-            new Rec(11, 2, "&fPickaxe", "&7Mines stone and ore.", "pickaxe", Material.IRON_PICKAXE, "wood:50,iron:20", 1, 30),
-            new Rec(12, 2, "&fSpear", "&7A simple melee weapon.", "spear", Material.STICK, "wood:100,iron:10", 1, 25),
-            new Rec(20, 3, "&fBandage", "&7Stops bleeding and heals a little.", "bandage", Material.PAPER, "string:3", 1, 15),
-            new Rec(21, 3, "&aMedkit", "&7Heals a lot.", "medkit", Material.RED_DYE, "string:10,iron:10,scrap:10", 2, 60),
+            new Rec(1, 1, "&6Workbench Level 1", "&7Unlocks the Level 1 recipes.", "workbench1", Material.CRAFTING_TABLE, "wood:200,iron:50,scrap:30", 0, 0, 20),
+            new Rec(2, 1, "&6Workbench Level 2", "&7Unlocks the Level 2 recipes.", "workbench2", Material.SMITHING_TABLE, "wood:300,iron:150,scrap:100", 1, 0, 30),
+            new Rec(3, 1, "&6Workbench Level 3", "&7Unlocks the Level 3 recipes.", "workbench3", Material.ANVIL, "iron:500,scrap:250", 2, 0, 40),
+            new Rec(10, 2, "&fHatchet", "&7Chops trees fast.", "hatchet", Material.IRON_AXE, "wood:50,iron:20", 1, 20, 10),
+            new Rec(11, 2, "&fPickaxe", "&7Mines stone and ore.", "pickaxe", Material.IRON_PICKAXE, "wood:50,iron:20", 1, 30, 10),
+            new Rec(12, 2, "&fSpear", "&7A simple melee weapon.", "spear", Material.STICK, "wood:100,iron:10", 1, 25, 10),
+            new Rec(20, 3, "&fBandage", "&7Stops bleeding and heals a little.", "bandage", Material.PAPER, "string:3", 1, 15, 5),
+            new Rec(21, 3, "&aMedkit", "&7Heals a lot.", "medkit", Material.RED_DYE, "string:10,iron:10,scrap:10", 2, 60, 15),
     };
 
     /** A defense block tier of the /defense menu. raid = the argument of /raidgive. */
@@ -77,6 +83,8 @@ public final class CraftMenus implements Listener {
         this.tag = new NamespacedKey(plugin, "gitem");
         this.file = new File(plugin.getDataFolder(), "craft.yml");
         this.data = YamlConfiguration.loadConfiguration(file);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
+        for (Player op : Bukkit.getOnlinePlayers()) later(op, 20L);
         cmd("craft", (s, a) -> { if (s instanceof Player p) openCraft(p); else s.sendMessage("Players only."); }, "crafting");
         cmd("defense", (s, a) -> { if (s instanceof Player p) openDefense(p); else s.sendMessage("Players only."); });
         cmd("scrapgive", (s, a) -> {
@@ -227,32 +235,50 @@ public final class CraftMenus implements Listener {
 
     // ---------------------------------------------------------------- /craft
 
-    private Rec[] inCat(int c) {
-        List<Rec> l = new ArrayList<>();
-        for (Rec r : RECIPES) if (r.cat() == c) l.add(r);
-        return l.toArray(new Rec[0]);
+    private static final String[] CAT_NAMES = {"Basic", "Tools", "Healing", "Guns", "Locked"};
+    private static final int[] AV = {20, 21, 22, 23, 29, 30, 31, 32};
+    private static final int[] LK = {47, 48, 49, 50};
+    private static final int BTN_SLOT = 1;
+
+    private static final class Job {
+        final Rec r; final int qty; final long end;
+        Job(Rec r, int qty, long end) { this.r = r; this.qty = qty; this.end = end; }
     }
 
     private final Map<UUID, Integer> selected = new HashMap<>();
+    private final Map<UUID, Integer> qtyOf = new HashMap<>();
+    private final Map<UUID, List<Job>> jobs = new ConcurrentHashMap<>();
 
-    private int slotOf(int i) { return 9 * (1 + i / 4) + 2 + i % 4; }
+    private boolean locked(Player p, Rec r) { return wb(p) < r.level() || !unlocked(p, r); }
 
-    private char bgChar(Player p) {
-        int lvl = Math.max(0, Math.min(3, wb(p)));
-        return (char) (0xE010 + lvl * 3 + (cat.getOrDefault(p.getUniqueId(), 1) - 1));
+    private int curCat(Player p) { return cat.getOrDefault(p.getUniqueId(), 1); }
+
+    private List<Rec> list(Player p, boolean lockedPart) {
+        int c = curCat(p);
+        List<Rec> l = new ArrayList<>();
+        for (Rec r : RECIPES) {
+            if (c != 5 && r.cat() != c) continue;
+            if (locked(p, r) == lockedPart) l.add(r);
+        }
+        return l;
     }
 
     private Rec selectedRec(Player p) {
-        int c = cat.getOrDefault(p.getUniqueId(), 1);
-        Rec[] list = inCat(c);
         int id = selected.getOrDefault(p.getUniqueId(), -1);
-        for (Rec r : list) if (r.id() == id) return r;
-        return list[0];
+        for (Rec r : RECIPES) if (r.id() == id) return r;
+        List<Rec> a = list(p, false);
+        if (!a.isEmpty()) return a.get(0);
+        List<Rec> b = list(p, true);
+        return b.isEmpty() ? RECIPES[0] : b.get(0);
     }
+
+    private int qty(Player p) { return Math.max(1, Math.min(20, qtyOf.getOrDefault(p.getUniqueId(), 1))); }
+
+    private char bgChar(Player p) { return (char) (0xE010 + Math.max(1, Math.min(5, curCat(p))) - 1); }
 
     void openCraft(Player p) {
         Holder h = new Holder(0);
-        h.inv = Bukkit.createInventory(h, 54, title((char) 0xE001, bgChar(p)));
+        h.inv = Bukkit.createInventory(h, 54, title((char) 0xE004, bgChar(p)));
         fillCraft(p, h.inv);
         p.openInventory(h.inv);
     }
@@ -260,8 +286,6 @@ public final class CraftMenus implements Listener {
     private ItemStack filler(String model, String name, List<String> lore) {
         return make(Material.PAPER, model, name, lore, false);
     }
-
-    private static final String[] CAT_NAMES = {"Workbench", "Tools", "Healing"};
 
     private Material resBase(String key) {
         return switch (key) {
@@ -273,87 +297,149 @@ public final class CraftMenus implements Listener {
         };
     }
 
+    private static String fmt(int sec) {
+        return sec >= 60 ? (sec / 60) + "m " + (sec % 60) + "s" : sec + "s";
+    }
+
+    private String costOf(Rec r, int q) {
+        StringBuilder sb = new StringBuilder();
+        for (String[] kv : parse(r.cost())) {
+            if (sb.length() > 0) sb.append(",");
+            sb.append(kv[0]).append(":").append(Integer.parseInt(kv[1]) * q);
+        }
+        return sb.toString();
+    }
+
     private void fillCraft(Player p, Inventory inv) {
         inv.clear();
-        int cur = cat.getOrDefault(p.getUniqueId(), 1);
+        int q = qty(p);
         Rec sel = selectedRec(p);
-        for (int i = 0; i < 3; i++) {
-            boolean on = cur == i + 1;
-            ItemStack f = filler("blank", (on ? "&a" : "&7") + CAT_NAMES[i], List.of(on ? "&aSelected" : "&eClick to open"));
-            inv.setItem(9 * (i + 1), f);
-            inv.setItem(9 * (i + 1) + 1, f.clone());
-        }
-        Rec[] list = inCat(cur);
-        for (int i = 0; i < list.length && i < 16; i++) inv.setItem(slotOf(i), recipeIcon(p, list[i], list[i].id() == sel.id()));
-        inv.setItem(16, recipeIcon(p, sel, false));
-        // what it needs
+        boolean lockedSel = locked(p, sel);
         boolean levelOk = wb(p) >= sel.level();
-        boolean isUnlocked = unlocked(p, sel);
+        // tabs
+        for (int i = 0; i < 3; i++) inv.setItem(i, filler("blank", "&7Inventory", List.of("&eClick to close this menu", "&7Then press E for your inventory")));
+        for (int i = 3; i < 6; i++) inv.setItem(i, filler("blank", "&aCrafting", List.of()));
+        // queue
+        List<Job> js = jobs.getOrDefault(p.getUniqueId(), List.of());
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < 3; i++) {
+            if (i < js.size()) {
+                Job j = js.get(i);
+                int left = (int) Math.max(0, (j.end - now + 999) / 1000);
+                ItemStack it = make(j.r.base(), j.r.model(), j.r.name(), List.of("&7Amount: &f" + j.qty, "&7Ready in: &e" + fmt(left)), true);
+                it.setAmount(Math.max(1, Math.min(64, j.qty)));
+                inv.setItem(6 + i, it);
+            } else {
+                inv.setItem(6 + i, filler("blank", "&8Queue slot " + (i + 1), List.of("&7Empty")));
+            }
+        }
+        // categories
+        for (int i = 0; i < 5; i++) {
+            int n = 0;
+            for (Rec r : RECIPES) if (i + 1 == 5 ? locked(p, r) : r.cat() == i + 1) n++;
+            boolean on = curCat(p) == i + 1;
+            ItemStack f = filler("blank", (on ? "&a" : "&7") + CAT_NAMES[i] + " &8(" + n + ")", List.of(on ? "&aSelected" : "&eClick to open"));
+            int row = i + 1;
+            inv.setItem(9 * row, f);
+            inv.setItem(9 * row + 1, f.clone());
+        }
+        // grid
+        List<Rec> av = list(p, false), lk = list(p, true);
+        for (int i = 0; i < av.size() && i < AV.length; i++) inv.setItem(AV[i], recipeIcon(p, av.get(i), av.get(i).id() == sel.id()));
+        for (int i = 0; i < lk.size() && i < LK.length; i++) inv.setItem(LK[i], recipeIcon(p, lk.get(i), lk.get(i).id() == sel.id()));
+        // details
+        inv.setItem(15, recipeIcon(p, sel, false));
+        inv.setItem(16, make(Material.CLOCK, null, "&fCraft time: &e" + fmt(sel.time()), List.of("&7For " + q + "x: &f" + fmt(sel.time() * q)), false));
+        inv.setItem(17, filler("blank", "&fMakes: &ex" + q, List.of()));
+        String req = !levelOk ? "&cRequires Workbench Level " + sel.level() : (lockedSel ? "&eLocked - unlock for " + sel.unlock() + " scrap" : "&aUnlocked");
+        for (int k = 0; k < 3; k++) inv.setItem(24 + k, filler("blank", req, List.of()));
         if (!levelOk) {
             inv.setItem(33, make(Material.BARRIER, "lock", "&cNeeds Workbench Level " + sel.level(), List.of("&7Craft the workbench first."), false));
-        } else if (!isUnlocked) {
+        } else if (lockedSel) {
             int have = count(p, "scrap");
-            ItemStack it = scrap(Math.min(64, sel.unlock()));
+            ItemStack it = scrap(Math.min(64, Math.max(1, sel.unlock())));
             ItemMeta m = it.getItemMeta();
             m.displayName(c("&eUnlock: " + sel.unlock() + " scrap"));
             m.lore(List.of(c((have >= sel.unlock() ? "&a" : "&c") + "You have " + have)));
             it.setItemMeta(m);
             inv.setItem(33, it);
         } else {
-            String[][] req = parse(sel.cost());
-            for (int k = 0; k < req.length && k < 3; k++) {
-                int need = Integer.parseInt(req[k][1]), have = count(p, req[k][0]);
-                ItemStack it = "scrap".equals(req[k][0]) ? scrap(Math.min(64, need))
-                        : make(resBase(req[k][0]), null, "&f" + label(req[k][0]), List.of(), false);
+            String[][] rq = parse(sel.cost());
+            for (int k = 0; k < rq.length && k < 3; k++) {
+                int need = Integer.parseInt(rq[k][1]) * q, have = count(p, rq[k][0]);
+                ItemStack it = "scrap".equals(rq[k][0]) ? scrap(Math.min(64, need)) : make(resBase(rq[k][0]), null, "&f" + label(rq[k][0]), List.of(), false);
                 ItemMeta m = it.getItemMeta();
-                m.displayName(c("&f" + need + " x " + label(req[k][0])));
+                m.displayName(c("&f" + need + " x " + label(rq[k][0])));
                 m.lore(List.of(c((have >= need ? "&a" : "&c") + "You have " + have)));
                 it.setItemMeta(m);
                 it.setAmount(Math.max(1, Math.min(64, need)));
                 inv.setItem(33 + k, it);
             }
         }
-        // craft button: 3 slots, dimmed when you can not do it
-        String st = status(p, sel);
+        // amount
+        inv.setItem(42, filler("blank", "&c- 1", List.of("&7Make less")));
+        ItemStack n = filler("blank", "&fAmount: " + q, List.of());
+        n.setAmount(q);
+        inv.setItem(43, n);
+        inv.setItem(44, filler("blank", "&a+ 1", List.of("&7Make more")));
+        // craft button
+        String st = status(p, sel, q);
         String model = "blank";
-        if (!levelOk || (isUnlocked && !has(p, sel.cost())) || (!isUnlocked && count(p, "scrap") < sel.unlock())) model = "dim";
-        else if (!isUnlocked) model = "blue";
-        for (int k = 0; k < 3; k++) inv.setItem(51 + k, filler(model, st, List.of("&7" + strip(sel.name()))));
-        inv.setItem(45, make(Material.BARRIER, null, "&cClose", List.of(), false));
-        inv.setItem(47, make(Material.IRON_NUGGET, "scrap", "&6Scrap: " + count(p, "scrap"), List.of("&7Workbench level: &f" + wb(p)), false));
+        if (!levelOk || (!lockedSel && !has(p, costOf(sel, q))) || (lockedSel && count(p, "scrap") < sel.unlock())) model = "dim";
+        else if (lockedSel) model = "blue";
+        for (int k = 0; k < 3; k++) inv.setItem(51 + k, filler(model, st, List.of("&7" + strip(sel.name()), "&7Scrap: &f" + count(p, "scrap"))));
     }
 
-    private String status(Player p, Rec r) {
+    private String status(Player p, Rec r, int q) {
         if (wb(p) < r.level()) return "&cNeeds Workbench Level " + r.level();
         if (!unlocked(p, r)) return "&eLocked - click to unlock for " + r.unlock() + " scrap";
-        if (has(p, r.cost())) return "&aClick to craft";
+        if (has(p, costOf(r, q))) return "&aClick to craft " + q + "x";
         return "&cNot enough resources";
     }
 
     private ItemStack recipeIcon(Player p, Rec r, boolean glow) {
         List<String> lore = new ArrayList<>();
         lore.add(r.desc());
+        lore.add("&7Craft time: &f" + fmt(r.time()));
         lore.add("");
         lore.add("&eCost:");
         lore.addAll(costLines(p, r.cost()));
         lore.add("");
-        lore.add(status(p, r));
-        boolean locked = wb(p) >= r.level() && !unlocked(p, r);
-        if (locked) return make(Material.BARRIER, "lock", "&8" + strip(r.name()), lore, glow);
+        lore.add(status(p, r, 1));
+        if (locked(p, r)) return make(Material.BARRIER, "lock", "&8" + strip(r.name()), lore, glow);
         return make(r.base(), r.model(), r.name(), lore, glow);
     }
 
     private static String strip(String s) { return s.replaceAll("&.", ""); }
 
-    private ItemStack result(Rec r) {
+    private ItemStack result(Rec r, int q) {
         List<String> lore = new ArrayList<>();
         lore.add(r.desc());
         if (r.id() == 20) { lore.clear(); lore.add("&7Right-click to heal 3 hearts."); lore.add("&7Takes 2 seconds. Don't move!"); lore.add("&0~sv~bandage~"); }
         if (r.id() == 21) { lore.clear(); lore.add("&7Right-click to heal fully and"); lore.add("&7cure poison. Takes 4 seconds. Don't move!"); lore.add("&0~sv~medkit~"); }
-        return make(r.base(), r.model(), r.name(), lore, false);
+        ItemStack it = make(r.base(), r.model(), r.name(), lore, false);
+        it.setAmount(Math.max(1, Math.min(64, q)));
+        return it;
+    }
+
+    private void deliver(Player p, Job j) {
+        if (j.r.id() <= 3) {
+            data.set("wb." + p.getUniqueId(), j.r.id());
+            save();
+            p.sendMessage(c("&aYour workbench is now level " + j.r.id() + "."));
+            return;
+        }
+        int left = j.qty;
+        while (left > 0) {
+            int n = Math.min(left, 64);
+            left -= n;
+            p.getInventory().addItem(result(j.r, n)).values().forEach(it -> p.getWorld().dropItemNaturally(p.getLocation(), it));
+        }
+        p.sendMessage(c("&aCrafted " + j.qty + "x " + j.r.name() + "&a."));
     }
 
     private void craftAction(Player p, Rec r) {
+        int q = qty(p);
         if (wb(p) < r.level()) { p.sendMessage(c("&cYou need Workbench Level " + r.level() + " first.")); return; }
         if (!unlocked(p, r)) {
             if (count(p, "scrap") < r.unlock()) { p.sendMessage(c("&cYou need " + r.unlock() + " scrap to unlock this.")); return; }
@@ -362,16 +448,64 @@ public final class CraftMenus implements Listener {
             p.sendMessage(c("&aUnlocked " + r.name() + "&a."));
             return;
         }
-        if (!has(p, r.cost())) { p.sendMessage(c("&cYou do not have enough resources.")); return; }
-        takeAll(p, r.cost());
-        if (r.id() <= 3) {
-            data.set("wb." + p.getUniqueId(), r.id());
-            save();
-            p.sendMessage(c("&aYour workbench is now level " + r.id() + "."));
-        } else {
-            p.getInventory().addItem(result(r)).values().forEach(it -> p.getWorld().dropItemNaturally(p.getLocation(), it));
-            p.sendMessage(c("&aCrafted " + r.name() + "&a."));
+        List<Job> js = jobs.computeIfAbsent(p.getUniqueId(), k -> new ArrayList<>());
+        if (js.size() >= 3) { p.sendMessage(c("&cYour queue is full (3).")); return; }
+        if (r.id() <= 3) q = 1;
+        String cost = costOf(r, q);
+        if (!has(p, cost)) { p.sendMessage(c("&cYou do not have enough resources.")); return; }
+        takeAll(p, cost);
+        long start = js.isEmpty() ? System.currentTimeMillis() : js.get(js.size() - 1).end;
+        js.add(new Job(r, q, start + 1000L * r.time() * q));
+        p.sendMessage(c("&7Added to the queue: &f" + q + "x " + strip(r.name())));
+    }
+
+    private void tick() {
+        long now = System.currentTimeMillis();
+        for (Map.Entry<UUID, List<Job>> en : jobs.entrySet()) {
+            Player p = Bukkit.getPlayer(en.getKey());
+            if (p == null) continue;
+            List<Job> js = en.getValue();
+            boolean changed = false;
+            while (!js.isEmpty() && js.get(0).end <= now) { deliver(p, js.remove(0)); changed = true; }
+            if (p.getOpenInventory().getTopInventory().getHolder() instanceof Holder h && h.kind == 0 && (changed || !js.isEmpty())) {
+                fillCraft(p, h.inv);
+            }
         }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        List<Job> js = jobs.remove(e.getPlayer().getUniqueId());
+        if (js != null) for (Job j : js) deliver(e.getPlayer(), j);
+    }
+
+    // ---------------------------------------------------------------- "Crafting" button in your own inventory
+
+    private ItemStack button() {
+        return filler("blank", "&6Crafting", List.of("&7Click to open the crafting menu"));
+    }
+
+    private void setButton(Player p) {
+        if (!p.isOnline() || p.getOpenInventory().getType() != InventoryType.CRAFTING) return;
+        p.getOpenInventory().getTopInventory().setItem(BTN_SLOT, button());
+        p.updateInventory();
+    }
+
+    private void later(Player p, long ticks) { Bukkit.getScheduler().runTaskLater(plugin, () -> setButton(p), ticks); }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) { later(e.getPlayer(), 20L); }
+
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent e) { later(e.getPlayer(), 5L); }
+
+    @EventHandler
+    public void onClose(InventoryCloseEvent e) {
+        if (!(e.getPlayer() instanceof Player p)) return;
+        if (e.getView().getType() == InventoryType.CRAFTING) {
+            e.getView().getTopInventory().setItem(BTN_SLOT, null);
+        }
+        later(p, 3L);
     }
 
     // ---------------------------------------------------------------- /defense
@@ -418,14 +552,23 @@ public final class CraftMenus implements Listener {
 
     @EventHandler
     public void onClick(InventoryClickEvent e) {
+        if (e.getView().getType() == InventoryType.CRAFTING && !(e.getView().getTopInventory().getHolder() instanceof Holder)) {
+            int raw = e.getRawSlot();
+            if (e.getClickedInventory() == e.getView().getTopInventory() && raw >= 0 && raw <= 4) {
+                e.setCancelled(true);
+                if (raw == BTN_SLOT && e.getWhoClicked() instanceof Player pl) Bukkit.getScheduler().runTask(plugin, () -> openCraft(pl));
+            }
+            return;
+        }
         if (!(e.getView().getTopInventory().getHolder() instanceof Holder h)) return;
         e.setCancelled(true);
         if (!(e.getWhoClicked() instanceof Player p)) return;
         if (e.getClickedInventory() == null || e.getClickedInventory() != e.getView().getTopInventory()) return;
         int slot = e.getSlot();
         if (h.kind == 0) {
-            if (slot == 45) { p.closeInventory(); return; }
-            for (int i = 0; i < 3; i++) {
+            if (slot <= 2) { p.closeInventory(); return; }
+            if (slot >= 3 && slot <= 8) return;
+            for (int i = 0; i < 5; i++) {
                 if (slot == 9 * (i + 1) || slot == 9 * (i + 1) + 1) {
                     cat.put(p.getUniqueId(), i + 1);
                     selected.remove(p.getUniqueId());
@@ -433,26 +576,28 @@ public final class CraftMenus implements Listener {
                     return;
                 }
             }
-            if (slot >= 51 && slot <= 53) {
-                int before = wb(p);
-                craftAction(p, selectedRec(p));
-                if (wb(p) != before) openCraft(p); else fillCraft(p, h.inv);
-                return;
-            }
-            int r = slot / 9, col = slot % 9;
-            if (r >= 1 && r <= 4 && col >= 2 && col <= 5) {
-                Rec[] list = inCat(cat.getOrDefault(p.getUniqueId(), 1));
-                int i = (r - 1) * 4 + (col - 2);
-                if (i < list.length) { selected.put(p.getUniqueId(), list[i].id()); fillCraft(p, h.inv); }
-            }
+            if (slot >= 51 && slot <= 53) { craftAction(p, selectedRec(p)); fillCraft(p, h.inv); return; }
+            if (slot == 42) { qtyOf.put(p.getUniqueId(), Math.max(1, qty(p) - 1)); fillCraft(p, h.inv); return; }
+            if (slot == 44) { qtyOf.put(p.getUniqueId(), Math.min(20, qty(p) + 1)); fillCraft(p, h.inv); return; }
+            for (int i = 0; i < AV.length; i++) if (slot == AV[i]) { pick(p, h, list(p, false), i); return; }
+            for (int i = 0; i < LK.length; i++) if (slot == LK[i]) { pick(p, h, list(p, true), i); return; }
         } else {
             if (slot == 26) { p.closeInventory(); return; }
             for (int i = 0; i < 4; i++) if (slot == TIER_SLOTS[i]) { defenseAction(p, TIERS[i]); fillDefense(p, h.inv); return; }
         }
     }
 
+    private void pick(Player p, Holder h, List<Rec> l, int i) {
+        if (i >= l.size()) return;
+        selected.put(p.getUniqueId(), l.get(i).id());
+        fillCraft(p, h.inv);
+    }
+
     @EventHandler
     public void onDrag(InventoryDragEvent e) {
-        if (e.getView().getTopInventory().getHolder() instanceof Holder) e.setCancelled(true);
+        if (e.getView().getTopInventory().getHolder() instanceof Holder) { e.setCancelled(true); return; }
+        if (e.getView().getType() == InventoryType.CRAFTING) {
+            for (int s : e.getRawSlots()) if (s >= 0 && s <= 4) { e.setCancelled(true); return; }
+        }
     }
 }
