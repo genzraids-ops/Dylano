@@ -148,7 +148,8 @@ public final class Vitals implements Listener {
                     v.stam -= c;
                     train(v, c);
                 } else {
-                    double r = (moving ? 6.0 : 10.0) * dt * (v.thirst < 25 ? 0.4 : 1.0);
+                    boolean fast = (dx * dx + dz * dz) > 0.85;
+                    double r = (moving ? (fast && (v.exhausted || v.thirst <= 25) ? 0.0 : 6.0) : 10.0) * dt * (v.thirst < 25 ? 0.4 : 1.0);
                     v.stam += r;
                 }
                 v.thirst = clamp(v.thirst, 0, 100);
@@ -157,10 +158,12 @@ public final class Vitals implements Listener {
                 else if (v.exhausted && v.stam >= 20) v.exhausted = false;
                 boolean noSprint = v.exhausted || v.thirst <= 25;
                 if (noSprint && p.isSprinting()) p.setSprinting(false);
-                if (v.thirst <= 25) p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, 0, true, false, false));
+                // sprinting is blocked on the server, but the client keeps running; a strong slowness makes running no faster than walking
                 if (v.exhausted) {
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, 0, true, false, false));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, 2, true, false, false));
                     p.addPotionEffect(new PotionEffect(PotionEffectType.MINING_FATIGUE, 40, 0, true, false, false));
+                } else if (v.thirst <= 25) {
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, 1, true, false, false));
                 }
                 if (v.thirst <= 0 && n % 50 == 0 && p.getHealth() > 2.0) p.damage(1.0);
             }
