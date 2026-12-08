@@ -149,8 +149,7 @@ public final class Vitals implements Listener {
                     v.stam -= c;
                     train(v, c);
                 } else {
-                    boolean fast = (dx * dx + dz * dz) > 0.85;
-                    double r = (moving ? (fast && (v.exhausted || v.thirst <= 25) ? 0.0 : 6.0) : 10.0) * dt * (v.thirst < 25 ? 0.4 : 1.0);
+                    double r = (moving ? 0.0 : 10.0) * dt * (v.thirst < 25 ? 0.4 : 1.0); // stamina only comes back while standing still
                     v.stam += r;
                 }
                 v.thirst = clamp(v.thirst, 0, 100);
