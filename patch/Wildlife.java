@@ -270,7 +270,7 @@ public final class Wildlife implements Listener {
         l.setPitch(0f);
         for (int i = 0; i < PN.length; i++) {
             if (pv != null && pv[i] == null) continue;
-            final String mname = "genzmap:m2_" + s.kind + (pv == null ? "" : "_" + PN[i].toLowerCase());
+            final String mname = "genzmap:m3_" + s.kind + (pv == null ? "" : "_" + PN[i].toLowerCase());
             ItemDisplay d = le.getWorld().spawn(l, ItemDisplay.class, disp -> {
                 ItemStack it = new ItemStack(Material.PAPER);
                 ItemMeta im = it.getItemMeta();
@@ -366,7 +366,7 @@ public final class Wildlife implements Listener {
                 s.blinkAt = ms + (s.shut ? 200 : 2500 + rnd.nextInt(5000));
                 ItemStack bi = hd.getItemStack();
                 ItemMeta bm = bi.getItemMeta();
-                NamespacedKey bk = NamespacedKey.fromString("genzmap:m2_bear_head" + (s.shut ? "_blink" : ""));
+                NamespacedKey bk = NamespacedKey.fromString("genzmap:m3_bear_head" + (s.shut ? "_blink" : ""));
                 if (bk != null) bm.setItemModel(bk);
                 bi.setItemMeta(bm);
                 hd.setItemStack(bi);
