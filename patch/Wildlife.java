@@ -57,6 +57,8 @@ public final class Wildlife implements Listener {
         UUID mob;
         UUID disp;
         long respawnAt;
+        long poopAt;
+        boolean auto;
         double lx, lz, phase;
 
         Spot(String kind, String world, double x, double y, double z) {
@@ -78,6 +80,9 @@ public final class Wildlife implements Listener {
     private long respawnMinutes;
     private boolean models;
     private double scale, yOff, yawOff;
+    private boolean autoOn;
+    private int autoCap;
+    private List<String> autoWorlds;
 
     Wildlife(GenzMapPlugin plugin) {
         this.plugin = plugin;
@@ -87,6 +92,10 @@ public final class Wildlife implements Listener {
         scale = plugin.getConfig().getDouble("animal-scale", 1.0);
         yOff = plugin.getConfig().getDouble("animal-y", 0.0);
         yawOff = plugin.getConfig().getDouble("animal-yaw", 180.0);
+        autoOn = plugin.getConfig().getBoolean("animal-auto", true);
+        autoCap = plugin.getConfig().getInt("animal-auto-cap", 8);
+        autoWorlds = plugin.getConfig().getStringList("animal-auto-worlds");
+        if (autoWorlds.isEmpty()) autoWorlds = List.of("genzrust", "genzflat", "genzmap");
         load();
         Bukkit.getScheduler().runTaskTimer(plugin, this::run, 40L, 1L);
     }
@@ -111,7 +120,7 @@ public final class Wildlife implements Listener {
         try {
             file.getParentFile().mkdirs();
             List<String> out = new ArrayList<>();
-            for (Spot s : spots) out.add(String.format(Locale.ROOT, "%s;%s;%.2f;%.2f;%.2f", s.kind, s.world, s.x, s.y, s.z));
+            for (Spot s : spots) if (!s.auto) out.add(String.format(Locale.ROOT, "%s;%s;%.2f;%.2f;%.2f", s.kind, s.world, s.x, s.y, s.z));
             Files.write(file.toPath(), out);
         } catch (Exception e) {
             plugin.getLogger().warning("animals.txt: " + e);
@@ -134,9 +143,11 @@ public final class Wildlife implements Listener {
     private void run() {
         tick++;
         long now = System.currentTimeMillis();
-        for (Spot s : spots) {
+        if (tick % 100 == 0) autoSpawn();
+        for (Spot s : new ArrayList<>(spots)) {
             World w = Bukkit.getWorld(s.world);
             if (w == null) continue;
+            if (s.auto && tick % 40 == 0 && !playerNear(new Location(w, s.x, s.y, s.z), 140)) { removeSpot(s); continue; }
             LivingEntity le = null;
             if (s.mob != null) {
                 Entity m = Bukkit.getEntity(s.mob);
@@ -149,6 +160,13 @@ public final class Wildlife implements Listener {
                     else if (tick % 20 == 0) attachDisplay(s, le);
                 }
                 if (tick % 20 == 0) behave(s, le);
+                if (tick % 20 == 0 && now >= s.poopAt) {
+                    if (s.poopAt > 0) {
+                        Location pl = le.getLocation();
+                        pl.getWorld().dropItem(pl, dung(1));
+                    }
+                    s.poopAt = now + (10L + rnd.nextInt(11)) * 60000L;
+                }
                 continue;
             }
             if (s.mob != null) {
@@ -156,6 +174,7 @@ public final class Wildlife implements Listener {
                 s.mob = null;
             }
             if (s.disp != null) removeDisp(s);
+            if (s.auto) { removeSpot(s); continue; }
             if (tick % 40 != 0) continue;
             if (now < s.respawnAt) continue;
             if (!w.isChunkLoaded(((int) Math.floor(s.x)) >> 4, ((int) Math.floor(s.z)) >> 4)) continue;
@@ -218,6 +237,7 @@ public final class Wildlife implements Listener {
         le.setCanPickupItems(false);
         if (models) le.setInvisible(true);
         s.mob = e.getUniqueId();
+        s.poopAt = System.currentTimeMillis() + (10L + rnd.nextInt(11)) * 60000L;
         s.lx = l.getX();
         s.lz = l.getZ();
         byEntity.put(s.mob, s);
@@ -294,6 +314,7 @@ public final class Wildlife implements Listener {
         s.respawnAt = System.currentTimeMillis() + respawnMinutes * 60000L;
         s.mob = null;
         removeDisp(s);
+        if (s.auto) spots.remove(s);
         e.getDrops().clear();
         e.getDrops().addAll(drops(s.kind));
         e.setDroppedExp(1 + rnd.nextInt(3));
@@ -306,23 +327,19 @@ public final class Wildlife implements Listener {
                 out.add(meat("boar", 2 + rnd.nextInt(2)));
                 out.add(fat(1 + rnd.nextInt(2)));
                 out.add(fur("boar", 1));
-                if (rnd.nextInt(100) < 35) out.add(dung(1));
             }
             case "chicken" -> {
                 out.add(meat("chicken", 1));
                 out.add(feather(1 + rnd.nextInt(2)));
-                if (rnd.nextInt(100) < 35) out.add(dung(1));
             }
             case "deer" -> {
                 out.add(meat("deer", 2 + rnd.nextInt(2)));
                 out.add(fat(1));
                 out.add(fur("deer", 1 + rnd.nextInt(2)));
-                if (rnd.nextInt(100) < 40) out.add(dung(1));
             }
             case "rabbit" -> {
                 out.add(meat("rabbit", 1));
                 if (rnd.nextBoolean()) out.add(fur("rabbit", 1));
-                if (rnd.nextInt(100) < 35) out.add(dung(1));
             }
             case "wolf" -> {
                 out.add(meat("wolf", 1 + rnd.nextInt(2)));
@@ -396,10 +413,11 @@ public final class Wildlife implements Listener {
         List<String> out = new ArrayList<>();
         if (a.length == 2) {
             for (String k : KINDS) out.add(k);
-            out.add("random"); out.add("list"); out.add("remove"); out.add("undo"); out.add("respawn"); out.add("models"); out.add("tune");
+            out.add("random"); out.add("list"); out.add("auto"); out.add("remove"); out.add("undo"); out.add("respawn"); out.add("models"); out.add("tune");
         } else if (a.length == 3) {
             if (a[1].equalsIgnoreCase("models")) { out.add("on"); out.add("off"); }
             else if (a[1].equalsIgnoreCase("tune")) { out.add("scale"); out.add("y"); out.add("yaw"); }
+            else if (a[1].equalsIgnoreCase("auto")) { out.add("on"); out.add("off"); out.add("8"); }
             else if (a[1].equalsIgnoreCase("remove")) { out.add("5"); out.add("20"); out.add("50"); }
             else { out.add("1"); out.add("5"); out.add("10"); }
         } else if (a.length == 4 && !a[1].equalsIgnoreCase("tune")) { out.add("20"); out.add("40"); out.add("80"); }
@@ -416,10 +434,25 @@ public final class Wildlife implements Listener {
             msg(p, "  list | undo | remove [radius] | respawn <minuten> | models on|off | tune scale|y|yaw <getal>");
             return true;
         }
+        if (sub.equals("auto")) {
+            if (a.length > 2) {
+                if (a[2].equalsIgnoreCase("on") || a[2].equalsIgnoreCase("off")) {
+                    autoOn = a[2].equalsIgnoreCase("on");
+                    plugin.getConfig().set("animal-auto", autoOn);
+                } else {
+                    try { autoCap = Math.max(0, Math.min(40, Integer.parseInt(a[2]))); plugin.getConfig().set("animal-auto-cap", autoCap); }
+                    catch (NumberFormatException ex) { msg(p, "Gebruik: /genzplace animal auto on|off|<max dieren rond een speler>"); return true; }
+                }
+                plugin.saveConfig();
+            }
+            msg(p, "Vanzelf spawnende dieren: " + (autoOn ? "aan" : "uit") + ", maximaal " + autoCap + " rond elke speler.");
+            return true;
+        }
         if (sub.equals("list")) {
             Map<String, Integer> c = new HashMap<>();
-            for (Spot s : spots) c.merge(s.kind, 1, Integer::sum);
-            msg(p, "Dieren-spawnpunten: " + spots.size() + " " + c + " | respawn " + respawnMinutes + " min | modellen " + (models ? "aan" : "uit"));
+            int autoN = 0;
+            for (Spot s : spots) { if (s.auto) autoN++; else c.merge(s.kind, 1, Integer::sum); }
+            msg(p, "Dieren-spawnpunten: " + (spots.size() - autoN) + " " + c + " | vanzelf gespawnd: " + autoN + " | respawn " + respawnMinutes + " min | modellen " + (models ? "aan" : "uit"));
             return true;
         }
         if (sub.equals("undo")) {
@@ -521,6 +554,56 @@ public final class Wildlife implements Listener {
         if (!batch.isEmpty()) { history.push(batch); while (history.size() > 30) history.removeLast(); save(); }
         msg(p, done + " dier(en) geplaatst" + (done < count ? " (van " + count + ", de rest paste niet)" : "") + ".");
         return true;
+    }
+
+    // ---------------------------------------------------------------- random spawning around players
+
+    private static boolean groundOk(Block g) {
+        String n = g.getType().name();
+        return n.equals("GRASS_BLOCK") || n.equals("DIRT") || n.equals("COARSE_DIRT") || n.equals("PODZOL") || n.equals("ROOTED_DIRT")
+                || n.equals("MOSS_BLOCK") || n.equals("MYCELIUM") || n.equals("SAND") || n.equals("RED_SAND") || n.equals("SNOW_BLOCK");
+    }
+
+    private String pickKind(Block g) {
+        String biome = g.getBiome().getKey().getKey();
+        boolean wild = biome.contains("forest") || biome.contains("taiga") || biome.contains("snow") || biome.contains("grove") || biome.contains("peaks") || biome.contains("jungle");
+        int r = rnd.nextInt(wild ? 15 : 12);
+        if (r < 3) return "chicken";
+        if (r < 6) return "rabbit";
+        if (r < 9) return "deer";
+        if (r < 11) return "boar";
+        if (!wild) return "deer";
+        return r < 14 ? "wolf" : "bear";
+    }
+
+    /** Every few seconds: keep a handful of wild animals around each player, a good distance away. */
+    private void autoSpawn() {
+        if (!autoOn) return;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            World w = p.getWorld();
+            if (!autoWorlds.contains(w.getName())) continue;
+            if (p.getGameMode() != GameMode.SURVIVAL && p.getGameMode() != GameMode.ADVENTURE) continue;
+            int near = 0;
+            Location pl = p.getLocation();
+            for (Spot s : spots) {
+                if (!s.world.equals(w.getName())) continue;
+                double dx = s.x - pl.getX(), dz = s.z - pl.getZ();
+                if (dx * dx + dz * dz < 110 * 110) near++;
+            }
+            if (near >= autoCap) continue;
+            for (int t = 0; t < 6; t++) {
+                double ang = rnd.nextDouble() * Math.PI * 2, r = 40 + rnd.nextDouble() * 55;
+                int x = pl.getBlockX() + (int) Math.round(Math.cos(ang) * r), z = pl.getBlockZ() + (int) Math.round(Math.sin(ang) * r);
+                if (!w.isChunkLoaded(x >> 4, z >> 4)) continue;
+                Block g = w.getBlockAt(x, w.getHighestBlockYAt(x, z, HeightMap.MOTION_BLOCKING_NO_LEAVES), z);
+                if (!groundOk(g) || !g.getRelative(0, 1, 0).isPassable() || !g.getRelative(0, 2, 0).isPassable()) continue;
+                Spot s = new Spot(pickKind(g), w.getName(), g.getX() + 0.5, g.getY() + 1.0, g.getZ() + 0.5);
+                s.auto = true;
+                spots.add(s);
+                spawn(s, new Location(w, s.x, s.y, s.z));
+                break;
+            }
+        }
     }
 
     private void removeSpot(Spot s) {
