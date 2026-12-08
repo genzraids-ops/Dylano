@@ -60,6 +60,8 @@ public final class Wildlife implements Listener {
         long poopAt;
         boolean auto;
         double lx, lz, phase;
+        long blinkAt;
+        boolean shut;
 
         Spot(String kind, String world, double x, double y, double z) {
             this.kind = kind;
@@ -284,9 +286,24 @@ public final class Wildlife implements Listener {
         s.lx = l.getX();
         s.lz = l.getZ();
         boolean mv = dx * dx + dz * dz > 0.0004;
-        if (mv) s.phase += 0.55;
-        float wob = mv ? (float) (Math.sin(s.phase) * 0.07) : 0f;
-        float bob = mv ? (float) (Math.abs(Math.sin(s.phase)) * 0.05) : 0f;
+        boolean heavy = s.kind.equals("bear") || s.kind.equals("boar");
+        if (mv) s.phase += heavy ? 0.35 : 0.55;
+        float wob = mv ? (float) (Math.sin(s.phase) * (heavy ? 0.025 : 0.07)) : 0f;
+        float bob = mv ? (float) (Math.abs(Math.sin(s.phase)) * (heavy ? 0.012 : 0.05)) : 0f;
+        if (s.kind.equals("bear")) {
+            long now = System.currentTimeMillis();
+            if (s.blinkAt == 0) s.blinkAt = now + 2500 + rnd.nextInt(4000);
+            if (now >= s.blinkAt) {
+                s.shut = !s.shut;
+                s.blinkAt = now + (s.shut ? 200 : 2500 + rnd.nextInt(5000));
+                ItemStack bi = d.getItemStack();
+                ItemMeta bm = bi.getItemMeta();
+                NamespacedKey bk = NamespacedKey.fromString("genzmap:m2_bear" + (s.shut ? "_blink" : ""));
+                if (bk != null) bm.setItemModel(bk);
+                bi.setItemMeta(bm);
+                d.setItemStack(bi);
+            }
+        }
         Location t = l.clone();
         t.setPitch(0f);
         d.teleport(t);
