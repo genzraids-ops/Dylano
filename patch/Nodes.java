@@ -21,7 +21,7 @@ public final class Nodes {
         return ((long) (x + 33554432) & 0x3FFFFFF) | (((long) (y + 2048) & 0xFFF) << 26) | (((long) (z + 33554432) & 0x3FFFFFF) << 38);
     }
 
-    /** kind: 0 stone, 1 coal, 2 iron, 3 sulfur. (x, y, z) = the grass block under the middle of the node. */
+    /** kind: 0 stone, 1 coal, 2 iron, 3 sulfur, 4 dirt, 5 sand. (x, y, z) = the grass block under the middle of the node. */
     static void place(LimitedRegion region, int x, int y, int z, int kind, Random r) {
         double rx = (1.7 + r.nextDouble() * 1.3) * SIZE, rz = rx * (0.8 + r.nextDouble() * 0.4), ry = (1.4 + r.nextDouble() * 0.9) * SIZE;
         int R = (int) Math.ceil(Math.max(rx, rz)) + 1;
@@ -44,7 +44,9 @@ public final class Nodes {
                     if (!region.isInRegion(ax, ay, az)) continue;
                     Material m;
                     double p = r.nextDouble();
-                    m = p < 0.62 ? Material.STONE : p < 0.88 ? Material.COBBLESTONE : Material.ANDESITE;
+                    if (kind == 4) m = p < 0.60 ? Material.DIRT : p < 0.88 ? Material.COARSE_DIRT : Material.ROOTED_DIRT;
+                    else if (kind == 5) m = dy <= 0 ? (p < 0.70 ? Material.SAND : Material.SANDSTONE) : (p < 0.85 ? Material.SANDSTONE : Material.CUT_SANDSTONE);
+                    else m = p < 0.62 ? Material.STONE : p < 0.88 ? Material.COBBLESTONE : Material.ANDESITE;
                     if (ore != null && d > 0.35 && r.nextDouble() < oreChance) { m = ore; any = true; }
                     else if (kind == 0 && d > 0.5 && r.nextDouble() < oreChance) { m = Material.NETHER_GOLD_ORE; }
                     BlockData bd = m.createBlockData();
