@@ -56,6 +56,8 @@ public final class Wildlife implements Listener {
         final double x, y, z;
         UUID mob;
         UUID disp;
+        UUID[] pd = new UUID[7];
+        float amp;
         long respawnAt;
         long poopAt;
         boolean auto;
@@ -246,70 +248,152 @@ public final class Wildlife implements Listener {
         if (models) attachDisplay(s, le);
     }
 
+    private static final String[] PN = {"body", "head", "tail", "legFL", "legFR", "legBL", "legBR"};
+
+    /** model pivots (model pixels) per part: body, head, tail, legFL, legFR, legBL, legBR; null = part absent */
+    private static float[][] pivots(String kind) {
+        return switch (kind) {
+            case "rabbit" -> new float[][]{new float[]{8f, 8f, 8f}, new float[]{8f, 5.1f, 5.2f}, new float[]{8f, 6.84f, 12.4f}, new float[]{6.4f, 2.576f, 5.3f}, new float[]{9.6f, 2.576f, 5.3f}, new float[]{5.6f, 5.06f, 10.2f}, new float[]{10.4f, 5.06f, 10.2f}};
+            case "chicken" -> new float[][]{new float[]{8f, 8f, 8f}, new float[]{8f, 8.989f, 5.0f}, new float[]{8f, 8.032f, 11f}, new float[]{6.8f, 3.864f, 6.775f}, new float[]{9.2f, 3.864f, 6.775f}, null, null};
+            case "deer" -> new float[][]{new float[]{8f, 8f, 8f}, new float[]{8f, 13.028f, 4.5f}, new float[]{8f, 16.067f, 14f}, new float[]{6.3f, 7.36f, 5.05f}, new float[]{9.7f, 7.36f, 5.05f}, new float[]{6.3f, 7.663f, 13.384f}, new float[]{9.7f, 7.663f, 13.384f}};
+            case "boar" -> new float[][]{new float[]{8f, 8f, 8f}, new float[]{8f, 5.265f, 3.4f}, new float[]{8f, 7.29f, 14.4f}, new float[]{5.6f, 3.68f, 5.05f}, new float[]{10.4f, 3.68f, 5.05f}, new float[]{5.8f, 4.132f, 12.975f}, new float[]{10.2f, 4.132f, 12.975f}};
+            case "bear" -> new float[][]{new float[]{8f, 8f, 8f}, new float[]{8f, 7.71f, 3.0f}, new float[]{8f, 8.46f, 14.2f}, new float[]{4.6f, 4.048f, 3.95f}, new float[]{11.4f, 4.048f, 3.95f}, new float[]{4.6f, 4.132f, 12.783f}, new float[]{11.4f, 4.132f, 12.783f}};
+            case "wolf" -> new float[][]{new float[]{8f, 8f, 8f}, new float[]{8f, 6.105f, 3.6f}, new float[]{8f, 6.93f, 13.2f}, new float[]{6.0f, 4.416f, 4.6f}, new float[]{10.0f, 4.416f, 4.6f}, new float[]{6.0f, 4.691f, 12.132f}, new float[]{10.0f, 4.691f, 12.132f}};
+            default -> null;
+        };
+    }
+
     private void attachDisplay(Spot s, LivingEntity le) {
         removeDisp(s);
+        float[][] pv = pivots(s.kind);
         Location l = le.getLocation().clone();
         l.setPitch(0f);
-        ItemDisplay d = le.getWorld().spawn(l, ItemDisplay.class, disp -> {
-            ItemStack it = new ItemStack(Material.PAPER);
-            ItemMeta im = it.getItemMeta();
-            NamespacedKey k = NamespacedKey.fromString("genzmap:m2_" + s.kind);
-            if (k != null) im.setItemModel(k);
-            it.setItemMeta(im);
-            disp.setItemStack(it);
-            disp.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-            disp.setPersistent(false);
-            disp.setInterpolationDelay(0);
-            disp.setInterpolationDuration(2);
-        });
-        s.disp = d.getUniqueId();
+        for (int i = 0; i < PN.length; i++) {
+            if (pv != null && pv[i] == null) continue;
+            final String mname = "genzmap:m2_" + s.kind + (pv == null ? "" : "_" + PN[i]);
+            ItemDisplay d = le.getWorld().spawn(l, ItemDisplay.class, disp -> {
+                ItemStack it = new ItemStack(Material.PAPER);
+                ItemMeta im = it.getItemMeta();
+                NamespacedKey k = NamespacedKey.fromString(mname);
+                if (k != null) im.setItemModel(k);
+                it.setItemMeta(im);
+                disp.setItemStack(it);
+                disp.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+                disp.setPersistent(false);
+                disp.setInterpolationDelay(0);
+                disp.setInterpolationDuration(2);
+            });
+            s.pd[i] = d.getUniqueId();
+            if (i == 0) s.disp = d.getUniqueId();
+        }
         le.setInvisible(true);
     }
 
     private ItemDisplay dispOf(Spot s) {
         if (s.disp == null) return null;
+        for (UUID u : s.pd) {
+            if (u == null) continue;
+            Entity pe = Bukkit.getEntity(u);
+            if (pe == null || !pe.isValid()) return null;
+        }
         Entity e = Bukkit.getEntity(s.disp);
         return e instanceof ItemDisplay d && d.isValid() ? d : null;
     }
 
     private void removeDisp(Spot s) {
-        if (s.disp == null) return;
-        Entity e = Bukkit.getEntity(s.disp);
-        if (e != null) e.remove();
+        for (int i = 0; i < s.pd.length; i++) {
+            if (s.pd[i] == null) continue;
+            Entity e = Bukkit.getEntity(s.pd[i]);
+            if (e != null) e.remove();
+            s.pd[i] = null;
+        }
+        if (s.disp != null) {
+            Entity e = Bukkit.getEntity(s.disp);
+            if (e != null) e.remove();
+        }
         s.disp = null;
     }
 
-    /** Moves the model with the animal and gives it a small walking wobble. */
+    /** Moves all model parts with the animal: legs swing, head and tail move, bear blinks. */
     private void update(Spot s, LivingEntity le, ItemDisplay d) {
         Location l = le.getLocation();
         double dx = l.getX() - s.lx, dz = l.getZ() - s.lz;
         s.lx = l.getX();
         s.lz = l.getZ();
-        boolean mv = dx * dx + dz * dz > 0.0004;
-        boolean heavy = s.kind.equals("bear") || s.kind.equals("boar");
-        if (mv) s.phase += heavy ? 0.35 : 0.55;
-        float wob = mv ? (float) (Math.sin(s.phase) * (heavy ? 0.025 : 0.07)) : 0f;
-        float bob = mv ? (float) (Math.abs(Math.sin(s.phase)) * (heavy ? 0.012 : 0.05)) : 0f;
-        if (s.kind.equals("bear")) {
-            long now = System.currentTimeMillis();
-            if (s.blinkAt == 0) s.blinkAt = now + 2500 + rnd.nextInt(4000);
-            if (now >= s.blinkAt) {
+        double dist = Math.sqrt(dx * dx + dz * dz);
+        boolean mv = dist > 0.02;
+        boolean run = dist > 0.2;
+        String kd = s.kind;
+        boolean heavy = kd.equals("bear") || kd.equals("boar");
+        boolean hop = kd.equals("rabbit");
+        if (mv) s.phase += Math.max(0.15, Math.min(0.8, dist * 5.5)) * (heavy ? 0.8 : 1.0);
+        float want = mv ? (run ? 1.4f : 1f) : 0f;
+        s.amp += (want - s.amp) * 0.25f;
+        float amp = s.amp;
+        float ph = (float) s.phase;
+        double now = System.currentTimeMillis() / 1000.0;
+        float off = (float) ((s.x * 7.3 + s.z * 3.1) % 6.28);
+        float sw = (float) Math.toRadians(heavy ? 24 : kd.equals("chicken") ? 26 : 30) * amp;
+        float f = (float) Math.sin(ph);
+        float[] leg = new float[4];
+        float bob;
+        if (hop) {
+            leg[0] = -0.8f * f * sw * 1.3f; leg[1] = leg[0]; leg[2] = f * sw * 1.3f; leg[3] = leg[2];
+            bob = Math.abs(f) * 0.15f * amp;
+        } else {
+            leg[0] = f * sw; leg[1] = -f * sw; leg[2] = -f * sw; leg[3] = f * sw;
+            bob = Math.abs(f) * (heavy ? 0.012f : 0.03f) * amp;
+        }
+        float roll = heavy ? f * 0.03f * amp : 0f;
+        float idle = 1f - Math.min(1f, amp);
+        float hyaw = (float) (0.3 * Math.sin(now * 0.9 + off)) * idle;
+        float hpit = (float) (0.08 * Math.sin(now * 1.3 + off)) * idle - (mv ? 0.1f * amp : 0f);
+        if (kd.equals("chicken")) {
+            double pk = Math.max(0, Math.sin(now * 2.6 + off));
+            hpit -= (float) (0.8 * Math.pow(pk, 4)) * idle;
+            if (mv) hpit -= 0.15f * (float) Math.sin(ph * 2) * amp;
+        } else if (kd.equals("boar")) {
+            hpit -= (float) (0.35 * Math.pow(Math.max(0, Math.sin(now * 1.6 + off)), 2)) * idle;
+        } else if (kd.equals("deer")) {
+            hyaw *= 1.3f;
+        }
+        float tyaw = (float) (0.3 * Math.sin(ph) * amp + 0.15 * Math.sin(now * 3 + off) * idle);
+        if (kd.equals("bear")) {
+            long ms = System.currentTimeMillis();
+            if (s.blinkAt == 0) s.blinkAt = ms + 2500 + rnd.nextInt(4000);
+            if (ms >= s.blinkAt && s.pd[1] != null && Bukkit.getEntity(s.pd[1]) instanceof ItemDisplay hd) {
                 s.shut = !s.shut;
-                s.blinkAt = now + (s.shut ? 200 : 2500 + rnd.nextInt(5000));
-                ItemStack bi = d.getItemStack();
+                s.blinkAt = ms + (s.shut ? 200 : 2500 + rnd.nextInt(5000));
+                ItemStack bi = hd.getItemStack();
                 ItemMeta bm = bi.getItemMeta();
-                NamespacedKey bk = NamespacedKey.fromString("genzmap:m2_bear" + (s.shut ? "_blink" : ""));
+                NamespacedKey bk = NamespacedKey.fromString("genzmap:m2_bear_head" + (s.shut ? "_blink" : ""));
                 if (bk != null) bm.setItemModel(bk);
                 bi.setItemMeta(bm);
-                d.setItemStack(bi);
+                hd.setItemStack(bi);
             }
         }
+        float[][] pv = pivots(s.kind);
+        if (pv == null) return;
         Location t = l.clone();
         t.setPitch(0f);
-        d.teleport(t);
         float sc = (float) scale;
-        Quaternionf q = new Quaternionf().rotateY((float) Math.toRadians(yawOff)).rotateZ(wob);
-        d.setTransformation(new Transformation(new Vector3f(0f, 0.5f * sc + (float) yOff + bob, 0f), q, new Vector3f(sc, sc, sc), new Quaternionf()));
+        float yaw = (float) Math.toRadians(yawOff);
+        for (int i = 0; i < PN.length; i++) {
+            if (s.pd[i] == null || pv[i] == null) continue;
+            if (!(Bukkit.getEntity(s.pd[i]) instanceof ItemDisplay pdp)) continue;
+            Vector3f tr = new Vector3f((pv[i][0] - 8f) / 16f * sc, pv[i][1] / 16f * sc, (pv[i][2] - 8f) / 16f * sc);
+            tr.rotateY(yaw);
+            tr.y += (float) yOff + bob;
+            Quaternionf q = new Quaternionf().rotateY(yaw);
+            switch (i) {
+                case 0 -> q.rotateZ(roll);
+                case 1 -> q.rotateX(hpit).rotateY(hyaw);
+                case 2 -> q.rotateY(tyaw);
+                default -> q.rotateX(leg[i - 3]);
+            }
+            pdp.teleport(t);
+            pdp.setTransformation(new Transformation(tr, q, new Vector3f(sc, sc, sc), new Quaternionf()));
+        }
     }
 
     private void applyModels() {
