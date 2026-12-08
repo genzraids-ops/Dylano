@@ -659,6 +659,25 @@ public final class Wildlife implements Listener {
 
     // ---------------------------------------------------------------- random spawning around players
 
+    /** Used by /genzplace populate: puts a few permanent animal spots around a point. */
+    int scatter(World w, int cx, int cz, int count, int radius) {
+        int done = 0, tries = 0;
+        while (done < count && tries < count * 25) {
+            tries++;
+            double ang = rnd.nextDouble() * Math.PI * 2, r = Math.sqrt(rnd.nextDouble()) * radius;
+            int x = cx + (int) Math.round(Math.cos(ang) * r), z = cz + (int) Math.round(Math.sin(ang) * r);
+            if (!w.isChunkLoaded(x >> 4, z >> 4)) continue;
+            Block g = w.getBlockAt(x, w.getHighestBlockYAt(x, z, HeightMap.MOTION_BLOCKING_NO_LEAVES), z);
+            if (!groundOk(g) || g.isLiquid() || !g.getRelative(0, 1, 0).isPassable() || !g.getRelative(0, 2, 0).isPassable()) continue;
+            Spot s = new Spot(pickKind(g), w.getName(), g.getX() + 0.5, g.getY() + 1.0, g.getZ() + 0.5);
+            spots.add(s);
+            spawn(s, new Location(w, s.x, s.y, s.z));
+            done++;
+        }
+        if (done > 0) save();
+        return done;
+    }
+
     private static boolean groundOk(Block g) {
         String n = g.getType().name();
         return n.equals("GRASS_BLOCK") || n.equals("DIRT") || n.equals("COARSE_DIRT") || n.equals("PODZOL") || n.equals("ROOTED_DIRT")
