@@ -37,7 +37,7 @@ public final class PlaceCommand extends Command {
     }
 
     private static final String[] TREES = {"random", "oak", "birch", "big", "1", "2", "3", "4", "5"};
-    private static final String[] NODES = {"random", "stone", "coal", "iron", "sulfur"};
+    private static final String[] NODES = {"random", "stone", "coal", "iron", "sulfur", "dirt", "sand"};
 
     @Override
     public List<String> tabComplete(CommandSender s, String alias, String[] a) {
@@ -114,7 +114,7 @@ public final class PlaceCommand extends Command {
         if (a.length < 2 || !(a[0].equalsIgnoreCase("tree") || a[0].equalsIgnoreCase("node"))) {
             msg(p, "Gebruik: /genzplace tree <random|oak|birch|big|1-5> [aantal] [radius]");
             msg(p, "         /genzplace animal <boar|chicken|deer|rabbit|wolf|bear|random> [aantal] [radius]  (zie ook /genzplace animal)");
-            msg(p, "         /genzplace node <random|stone|coal|iron|sulfur> [aantal] [radius]");
+            msg(p, "         /genzplace node <random|stone|coal|iron|sulfur|dirt|sand> [aantal] [radius]");
             msg(p, "Zonder aantal: 1 op het blok waar je naar kijkt. Met aantal: verspreid om je heen.");
             msg(p, "/genzplace undo = laatste keer weghalen | /genzplace remove [radius] [tree|node] = die waar je naar kijkt of alles om je heen weghalen | /genzplace size <0.2-3> = node-grootte | /genzplace regrow tree|node <minuten>");
             return true;
@@ -151,6 +151,8 @@ public final class PlaceCommand extends Command {
             boolean okGround = tree ? (g == Material.GRASS_BLOCK || g == Material.DIRT || g == Material.PODZOL || g == Material.COARSE_DIRT)
                     : (g == Material.GRASS_BLOCK || g == Material.SAND || g == Material.RED_SAND || g == Material.DIRT || g == Material.COARSE_DIRT);
             if (!okGround) continue;
+            if (!tree && type.equals("sand") && g != Material.SAND && g != Material.RED_SAND) continue;
+            if (!tree && type.equals("dirt") && g == Material.SAND) continue;
             int x = ground.getX(), y = ground.getY(), z = ground.getZ();
             List<Block> touched = new ArrayList<>();
             java.util.Map<Long, String> orig = new java.util.HashMap<>();
@@ -158,7 +160,7 @@ public final class PlaceCommand extends Command {
             boolean ok;
             String kind = "tree";
             if (tree) ok = placeTree(w, region, type, x, y, z, touched);
-            else { kind = nodeKind(type); ok = placeNode(region, kind, x, y, z); }
+            else { kind = nodeKind(type, g); ok = placeNode(region, kind, x, y, z); }
             if (ok) {
                 done++; used.add(new int[]{x, z});
                 for (Block b : touched) if (b.getBlockData() instanceof Leaves lv && !lv.isPersistent()) { lv.setPersistent(true); b.setBlockData(lv, false); }
@@ -190,15 +192,21 @@ public final class PlaceCommand extends Command {
         return w.generateTree(new Location(w, x, y + 1, z), rnd, vanilla, (java.util.function.Predicate<org.bukkit.block.BlockState>) st -> { touched.add(st.getBlock()); return true; });
     }
 
-    private String nodeKind(String type) {
+    private String nodeKind(String type, Material ground) {
         switch (type) {
-            case "stone": case "coal": case "iron": case "sulfur": return type;
-            default: { double r = rnd.nextDouble(); return r < 0.35 ? "stone" : r < 0.60 ? "coal" : r < 0.85 ? "iron" : "sulfur"; }
+            case "stone": case "coal": case "iron": case "sulfur": case "dirt": case "sand": return type;
+            default: {
+                double r = rnd.nextDouble();
+                if (ground == Material.SAND || ground == Material.RED_SAND) return r < 0.6 ? "sand" : r < 0.75 ? "stone" : r < 0.88 ? "coal" : "iron";
+                if (r < 0.22) return "dirt";
+                r = rnd.nextDouble();
+                return r < 0.35 ? "stone" : r < 0.60 ? "coal" : r < 0.85 ? "iron" : "sulfur";
+            }
         }
     }
 
     private boolean placeNode(LimitedRegion region, String kindName, int x, int y, int z) {
-        int kind = switch (kindName) { case "coal" -> 1; case "iron" -> 2; case "sulfur" -> 3; default -> 0; };
+        int kind = switch (kindName) { case "coal" -> 1; case "iron" -> 2; case "sulfur" -> 3; case "dirt" -> 4; case "sand" -> 5; default -> 0; };
         Nodes.place(region, x, y, z, kind, rnd);
         return true;
     }
