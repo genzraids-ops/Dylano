@@ -82,7 +82,7 @@ public final class Gather implements Listener {
     private final Map<UUID, Long> cool = new HashMap<>();
     private volatile long treeRegrow, nodeRegrow;
     private volatile boolean dirty;
-    private volatile boolean moveTree = true;
+    private volatile boolean moveTree = true, moveNode = true;
     private int treeMinR = 12, treeMaxR = 150;
 
     Gather(GenzMapPlugin plugin) {
@@ -91,6 +91,7 @@ public final class Gather implements Listener {
         this.treeRegrow = Math.max(1L, plugin.getConfig().getLong("tree-regrow-minutes", 15L)) * 60_000L;
         this.nodeRegrow = Math.max(1L, plugin.getConfig().getLong("node-regrow-minutes", 15L)) * 60_000L;
         this.moveTree = plugin.getConfig().getBoolean("tree-respawn-elsewhere", true);
+        this.moveNode = plugin.getConfig().getBoolean("node-respawn-elsewhere", true);
         this.treeMinR = Math.max(3, plugin.getConfig().getInt("tree-respawn-min", 12));
         this.treeMaxR = Math.max(treeMinR + 10, plugin.getConfig().getInt("tree-respawn-radius", 150));
         Nodes.SIZE = Math.max(0.2, Math.min(3.0, plugin.getConfig().getDouble("node-size", 0.5)));
@@ -315,12 +316,14 @@ public final class Gather implements Listener {
         g.px = p.getLocation().getX(); g.pz = p.getLocation().getZ(); g.hasView = true;
         String tool = p.getInventory().getItemInMainHand().getType().name();
         boolean axe = tool.endsWith("_AXE"), pick = tool.endsWith("_PICKAXE");
-        if (g.tree() ? !(axe || pick) : !pick) {
+        boolean soft = g.type.equals("dirt") || g.type.equals("sand");
+        if (!soft && (g.tree() ? !(axe || pick) : !pick)) {
             p.sendActionBar(Component.text(g.tree() ? "Gebruik een bijl of pickaxe" : "Gebruik een pickaxe"));
             return;
         }
         boolean good = g.marker != null && r.getHitPosition().distance(new Vector(g.marker[0], g.marker[1], g.marker[2])) <= 0.5;
         double dmg = good ? 34 : 9;
+        if (soft && !tool.endsWith("_SHOVEL")) dmg *= 0.7;
         g.hp -= dmg; g.total += dmg; if (good) g.good += dmg;
         org.bukkit.Location at = r.getHitPosition().toLocation(w);
         BlockData bd = hb.getBlockData();
@@ -331,7 +334,7 @@ public final class Gather implements Listener {
         if (g.tree()) {
             w.playSound(at, good ? Sound.BLOCK_WOOD_BREAK : Sound.BLOCK_WOOD_HIT, 1f, good ? 0.8f : 1f);
         } else {
-            w.playSound(at, good ? Sound.BLOCK_AMETHYST_BLOCK_CHIME : Sound.BLOCK_STONE_HIT, 1f, good ? 1.4f : 1f);
+            w.playSound(at, good ? Sound.BLOCK_AMETHYST_BLOCK_CHIME : (soft ? (g.type.equals("sand") ? Sound.BLOCK_SAND_HIT : Sound.BLOCK_GRAVEL_HIT) : Sound.BLOCK_STONE_HIT), 1f, good ? 1.4f : 1f);
         }
         w.spawnParticle(Particle.BLOCK, at, good ? 14 : 5, 0.15, 0.15, 0.15, 0.05, bd);
         if (good) {
@@ -473,17 +476,19 @@ public final class Gather implements Listener {
             }
         }, 1L);
         Bukkit.getScheduler().runTaskLater(plugin, () -> { for (BlockDisplay d : ds) if (d.isValid()) d.remove(); }, 18L);
-        int base = switch (g.type) { case "coal" -> 10; case "iron" -> 8; case "sulfur" -> 6; default -> 14; };
+        int base = switch (g.type) { case "coal" -> 10; case "iron" -> 8; case "sulfur" -> 6; case "dirt", "sand" -> 16; default -> 14; };
         int n = Math.max(1, (int) Math.round(base * factor(g)));
         ItemStack main = switch (g.type) {
             case "coal" -> new ItemStack(Material.COAL, n);
             case "iron" -> new ItemStack(Material.RAW_IRON, n);
             case "sulfur" -> SulfurItems.raw(n);
+            case "dirt" -> new ItemStack(Material.DIRT, n);
+            case "sand" -> new ItemStack(Material.SAND, n);
             default -> new ItemStack(Material.STONE, n);
         };
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             drop(w, center, main);
-            if (!g.type.equals("stone")) drop(w, center, new ItemStack(Material.STONE, Math.max(1, (int) Math.round(4 * factor(g)))));
+            if (!g.type.equals("stone") && !g.type.equals("dirt") && !g.type.equals("sand")) drop(w, center, new ItemStack(Material.STONE, Math.max(1, (int) Math.round(4 * factor(g)))));
         }, 6L);
     }
 
@@ -494,10 +499,10 @@ public final class Gather implements Listener {
     }
 
     /**
-     * Grows this (felled) tree again at a random place around the world spawn. The place needs grass or dirt,
+     * Grows this (felled) tree or node again at a random place around the world spawn. The place needs fitting ground (sand nodes: sand),
      * enough free room for the whole tree, no other tree within 2 blocks and no player close by.
      */
-    private boolean moveTree(World w, Group g) {
+    private boolean moveGroup(World w, Group g) {
         org.bukkit.Location sp = w.getSpawnLocation();
         int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
         for (int[] q : g.pos) {
@@ -506,6 +511,11 @@ public final class Gather implements Listener {
             maxY = Math.max(maxY, q[1]);
         }
         int loads = 0;
+        int oldGy = 0;
+        if (!g.tree()) {
+            if (!w.isChunkLoaded(g.bx >> 4, g.bz >> 4)) w.getChunkAt(g.bx >> 4, g.bz >> 4);
+            oldGy = w.getHighestBlockYAt(g.bx, g.bz, HeightMap.MOTION_BLOCKING_NO_LEAVES);
+        }
         for (int t = 0; t < 40; t++) {
             double ang = rnd.nextDouble() * Math.PI * 2, r = treeMinR + Math.sqrt(rnd.nextDouble()) * (treeMaxR - treeMinR);
             int nx = sp.getBlockX() + (int) Math.round(Math.cos(ang) * r), nz = sp.getBlockZ() + (int) Math.round(Math.sin(ang) * r);
@@ -516,14 +526,31 @@ public final class Gather implements Listener {
             }
             int gy = w.getHighestBlockYAt(nx, nz, HeightMap.MOTION_BLOCKING_NO_LEAVES);
             String gn = w.getBlockAt(nx, gy, nz).getType().name();
-            if (!(gn.equals("GRASS_BLOCK") || gn.equals("DIRT") || gn.equals("PODZOL") || gn.equals("COARSE_DIRT"))) continue;
-            int dx = nx - g.bx, dy = gy + 1 - g.by, dz = nz - g.bz;
+            boolean sandy = gn.equals("SAND") || gn.equals("RED_SAND");
+            boolean grassy = gn.equals("GRASS_BLOCK") || gn.equals("DIRT") || gn.equals("PODZOL") || gn.equals("COARSE_DIRT");
+            boolean groundOk = switch (g.type) {
+                case "sand" -> sandy;
+                case "dirt", "tree" -> grassy;
+                default -> grassy || sandy;
+            };
+            if (!groundOk) continue;
+            int dx = nx - g.bx, dz = nz - g.bz;
+            int dy = g.tree() ? gy + 1 - g.by : gy - oldGy;
             boolean ok = true;
             for (Player p : w.getPlayers()) {
                 if (p.getLocation().getX() > minX + dx - 8 && p.getLocation().getX() < maxX + dx + 8
                         && p.getLocation().getZ() > minZ + dz - 8 && p.getLocation().getZ() < maxZ + dz + 8) { ok = false; break; }
             }
             if (!ok) continue;
+            if (!g.tree()) {
+                synchronized (all) {
+                    for (Group o : all) {
+                        if (o == g || o.regrowAt != 0) continue;
+                        if (Math.abs(o.bx - nx) < 9 && Math.abs(o.bz - nz) < 9) { ok = false; break; }
+                    }
+                }
+                if (!ok) continue;
+            }
             // all chunks the tree touches must be loaded
             for (int cx = (minX + dx - 3) >> 4; ok && cx <= (maxX + dx + 3) >> 4; cx++) {
                 for (int cz = (minZ + dz - 3) >> 4; cz <= (maxZ + dz + 3) >> 4; cz++) {
@@ -535,8 +562,11 @@ public final class Gather implements Listener {
             for (int i = 0; i < g.pos.size() && ok; i++) {
                 int[] q = g.pos.get(i);
                 int x = q[0] + dx, y = q[1] + dy, z = q[2] + dz;
-                if (!freeSpace(w.getBlockAt(x, y, z).getType())) ok = false;
-                else if (q[1] == g.by) {
+                Material at = w.getBlockAt(x, y, z).getType();
+                if (!g.tree() && y <= gy) {
+                    if (at.isAir() ? false : (at == Material.WATER || at == Material.LAVA || Tag.LOGS.isTagged(at) || Tag.LEAVES.isTagged(at) || byBlock.containsKey(key(x, y, z)))) ok = false;
+                } else if (!freeSpace(at)) ok = false;
+                else if (g.tree() && q[1] == g.by) {
                     Material below = w.getBlockAt(x, y - 1, z).getType();
                     if (!below.isSolid() || Tag.LEAVES.isTagged(below) || Tag.LOGS.isTagged(below)) ok = false;
                 }
@@ -555,14 +585,22 @@ public final class Gather implements Listener {
             // grow it here
             List<int[]> np = new ArrayList<>();
             g.keys.clear();
-            for (int[] q : g.pos) {
+            for (int i = 0; i < g.pos.size(); i++) {
+                int[] q = g.pos.get(i);
                 int[] n = new int[]{q[0] + dx, q[1] + dy, q[2] + dz};
                 np.add(n);
                 g.keys.add(key(n[0], n[1], n[2]));
+                if (!g.tree()) { // keep the node block registry in step with the new place
+                    Nodes.REG.remove(key(q[0], q[1], q[2]));
+                    Nodes.REG.put(key(n[0], n[1], n[2]), g.data.get(i));
+                }
             }
             g.pos.clear();
             g.pos.addAll(np);
-            for (int i = 0; i < g.orig.size(); i++) g.orig.set(i, "minecraft:air");
+            for (int i = 0; i < g.orig.size(); i++) {
+                int[] q = g.pos.get(i);
+                g.orig.set(i, g.tree() ? "minecraft:air" : w.getBlockAt(q[0], q[1], q[2]).getBlockData().getAsString());
+            }
             finishSetup(g);
             for (int i = 0; i < g.pos.size(); i++) {
                 int[] p = g.pos.get(i);
@@ -590,8 +628,8 @@ public final class Gather implements Listener {
         synchronized (all) { snap = new ArrayList<>(all); }
         for (Group g : snap) {
             if (g.regrowAt == 0 || g.regrowAt > now) continue;
-            if (g.tree() && moveTree) {
-                if (moveTree(w, g)) continue;
+            if (g.tree() ? moveTree : moveNode) {
+                if (moveGroup(w, g)) continue;
                 if (++g.fails < 6) { g.regrowAt = now + 20_000L; dirty = true; continue; }
                 g.fails = 0; // nothing found for a while: grow back where it stood
             }
