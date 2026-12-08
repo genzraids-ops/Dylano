@@ -3,6 +3,7 @@ package net.genzraid.map;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
+import org.bukkit.HeightMap;
 import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
@@ -65,6 +66,7 @@ public final class Gather implements Listener {
         int bx, by, bz;  // base (lowest block)
         double px, pz;   // where the player stands (the marker is put on a side that player can see)
         boolean hasView;
+        int fails;       // times a new spot for this tree was not found
         final Map<UUID, ItemDisplay> shown = new HashMap<>();
         final Map<UUID, Long> seen = new HashMap<>();
         Group(String type) { this.type = type; }
@@ -80,12 +82,17 @@ public final class Gather implements Listener {
     private final Map<UUID, Long> cool = new HashMap<>();
     private volatile long treeRegrow, nodeRegrow;
     private volatile boolean dirty;
+    private volatile boolean moveTree = true;
+    private int treeMinR = 12, treeMaxR = 150;
 
     Gather(GenzMapPlugin plugin) {
         this.plugin = plugin;
         this.file = new File(plugin.getDataFolder(), "gather.txt");
         this.treeRegrow = Math.max(1L, plugin.getConfig().getLong("tree-regrow-minutes", 15L)) * 60_000L;
         this.nodeRegrow = Math.max(1L, plugin.getConfig().getLong("node-regrow-minutes", 15L)) * 60_000L;
+        this.moveTree = plugin.getConfig().getBoolean("tree-respawn-elsewhere", true);
+        this.treeMinR = Math.max(3, plugin.getConfig().getInt("tree-respawn-min", 12));
+        this.treeMaxR = Math.max(treeMinR + 10, plugin.getConfig().getInt("tree-respawn-radius", 150));
         Nodes.SIZE = Math.max(0.2, Math.min(3.0, plugin.getConfig().getDouble("node-size", 0.5)));
         Bukkit.getScheduler().runTaskLater(plugin, this::load, 60L);
         Bukkit.getScheduler().runTaskTimer(plugin, this::markers, 40L, 8L);
@@ -480,6 +487,99 @@ public final class Gather implements Listener {
         }, 6L);
     }
 
+    // ------------------------------------------------------------------ a felled tree grows somewhere else
+
+    private static boolean freeSpace(Material m) {
+        return m.isAir() || Tag.REPLACEABLE.isTagged(m) || Tag.FLOWERS.isTagged(m) || Tag.SAPLINGS.isTagged(m);
+    }
+
+    /**
+     * Grows this (felled) tree again at a random place around the world spawn. The place needs grass or dirt,
+     * enough free room for the whole tree, no other tree within 2 blocks and no player close by.
+     */
+    private boolean moveTree(World w, Group g) {
+        org.bukkit.Location sp = w.getSpawnLocation();
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+        for (int[] q : g.pos) {
+            minX = Math.min(minX, q[0]); maxX = Math.max(maxX, q[0]);
+            minZ = Math.min(minZ, q[2]); maxZ = Math.max(maxZ, q[2]);
+            maxY = Math.max(maxY, q[1]);
+        }
+        int loads = 0;
+        for (int t = 0; t < 40; t++) {
+            double ang = rnd.nextDouble() * Math.PI * 2, r = treeMinR + Math.sqrt(rnd.nextDouble()) * (treeMaxR - treeMinR);
+            int nx = sp.getBlockX() + (int) Math.round(Math.cos(ang) * r), nz = sp.getBlockZ() + (int) Math.round(Math.sin(ang) * r);
+            if (!w.isChunkLoaded(nx >> 4, nz >> 4)) {
+                if (loads >= 2) continue;
+                loads++;
+                w.getChunkAt(nx >> 4, nz >> 4);
+            }
+            int gy = w.getHighestBlockYAt(nx, nz, HeightMap.MOTION_BLOCKING_NO_LEAVES);
+            String gn = w.getBlockAt(nx, gy, nz).getType().name();
+            if (!(gn.equals("GRASS_BLOCK") || gn.equals("DIRT") || gn.equals("PODZOL") || gn.equals("COARSE_DIRT"))) continue;
+            int dx = nx - g.bx, dy = gy + 1 - g.by, dz = nz - g.bz;
+            boolean ok = true;
+            for (Player p : w.getPlayers()) {
+                if (p.getLocation().getX() > minX + dx - 8 && p.getLocation().getX() < maxX + dx + 8
+                        && p.getLocation().getZ() > minZ + dz - 8 && p.getLocation().getZ() < maxZ + dz + 8) { ok = false; break; }
+            }
+            if (!ok) continue;
+            // all chunks the tree touches must be loaded
+            for (int cx = (minX + dx - 3) >> 4; ok && cx <= (maxX + dx + 3) >> 4; cx++) {
+                for (int cz = (minZ + dz - 3) >> 4; cz <= (maxZ + dz + 3) >> 4; cz++) {
+                    if (!w.isChunkLoaded(cx, cz)) { if (loads >= 4) { ok = false; break; } loads++; w.getChunkAt(cx, cz); }
+                }
+            }
+            if (!ok) continue;
+            // the tree must fit: every block free, trunk standing on solid ground
+            for (int i = 0; i < g.pos.size() && ok; i++) {
+                int[] q = g.pos.get(i);
+                int x = q[0] + dx, y = q[1] + dy, z = q[2] + dz;
+                if (!freeSpace(w.getBlockAt(x, y, z).getType())) ok = false;
+                else if (q[1] == g.by) {
+                    Material below = w.getBlockAt(x, y - 1, z).getType();
+                    if (!below.isSolid() || Tag.LEAVES.isTagged(below) || Tag.LOGS.isTagged(below)) ok = false;
+                }
+            }
+            if (!ok) continue;
+            // no other tree touching this one
+            for (int x = minX + dx - 2; x <= maxX + dx + 2 && ok; x++) {
+                for (int z = minZ + dz - 2; z <= maxZ + dz + 2 && ok; z++) {
+                    for (int y = g.by + dy; y <= maxY + dy + 1; y++) {
+                        Material m = w.getBlockAt(x, y, z).getType();
+                        if (Tag.LOGS.isTagged(m) || Tag.LEAVES.isTagged(m)) { ok = false; break; }
+                    }
+                }
+            }
+            if (!ok) continue;
+            // grow it here
+            List<int[]> np = new ArrayList<>();
+            g.keys.clear();
+            for (int[] q : g.pos) {
+                int[] n = new int[]{q[0] + dx, q[1] + dy, q[2] + dz};
+                np.add(n);
+                g.keys.add(key(n[0], n[1], n[2]));
+            }
+            g.pos.clear();
+            g.pos.addAll(np);
+            for (int i = 0; i < g.orig.size(); i++) g.orig.set(i, "minecraft:air");
+            finishSetup(g);
+            for (int i = 0; i < g.pos.size(); i++) {
+                int[] p = g.pos.get(i);
+                try {
+                    BlockData bd = Bukkit.createBlockData(g.data.get(i));
+                    if (bd instanceof Leaves lv) lv.setPersistent(true);
+                    w.getBlockAt(p[0], p[1], p[2]).setBlockData(bd, false);
+                } catch (IllegalArgumentException ignored) { }
+            }
+            g.fails = 0;
+            activate(w, g);
+            dirty = true;
+            return true;
+        }
+        return false;
+    }
+
     // ------------------------------------------------------------------ regrow
 
     private void regrow() {
@@ -490,6 +590,11 @@ public final class Gather implements Listener {
         synchronized (all) { snap = new ArrayList<>(all); }
         for (Group g : snap) {
             if (g.regrowAt == 0 || g.regrowAt > now) continue;
+            if (g.tree() && moveTree) {
+                if (moveTree(w, g)) continue;
+                if (++g.fails < 6) { g.regrowAt = now + 20_000L; dirty = true; continue; }
+                g.fails = 0; // nothing found for a while: grow back where it stood
+            }
             if (!w.isChunkLoaded(g.bx >> 4, g.bz >> 4)) continue;
             boolean busy = false;
             for (Player p : w.getPlayers()) {
