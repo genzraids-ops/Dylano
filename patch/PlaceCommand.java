@@ -43,7 +43,7 @@ public final class PlaceCommand extends Command {
     public List<String> tabComplete(CommandSender s, String alias, String[] a) {
         if (a.length >= 2 && a[0].equalsIgnoreCase("animal")) return wild.tab(a);
         List<String> out = new ArrayList<>();
-        if (a.length == 1) { out.add("animal"); out.add("tree"); out.add("node"); out.add("undo"); out.add("remove"); out.add("size"); out.add("regrow"); }
+        if (a.length == 1) { out.add("animal"); out.add("populate"); out.add("tree"); out.add("node"); out.add("undo"); out.add("remove"); out.add("size"); out.add("regrow"); }
         else if (a.length == 2) {
             if (a[0].equalsIgnoreCase("regrow")) { out.add("tree"); out.add("node"); }
             else if (a[0].equalsIgnoreCase("remove")) { out.add("5"); out.add("20"); out.add("50"); }
@@ -61,6 +61,7 @@ public final class PlaceCommand extends Command {
 
     @Override
     public boolean execute(CommandSender s, String label, String[] a) {
+        if (a.length >= 1 && a[0].equalsIgnoreCase("populate") && (s.isOp() || s instanceof org.bukkit.command.ConsoleCommandSender)) return populate(s, a);
         if (!(s instanceof Player p) || !p.isOp()) { msg(s, "Alleen voor ops."); return true; }
         World w = plugin.getMapWorld();
         if (w == null || !p.getWorld().equals(w)) { msg(p, "Dit kan alleen in de wereld genzmap."); return true; }
@@ -171,6 +172,121 @@ public final class PlaceCommand extends Command {
         if (!batch.isEmpty()) { history.push(batch); while (history.size() > 30) history.removeLast(); }
         msg(p, done + " " + (tree ? "boom/bomen" : "node(s)") + " geplaatst" + (done < count ? " (van " + count + ", de rest paste niet)" : "") + ".");
         return true;
+    }
+
+    // ---------------------------------------------------------------- populate: trees, nodes and animal spots spread around the map
+
+    private final java.util.ArrayDeque<int[]> popQueue = new java.util.ArrayDeque<>();
+    private org.bukkit.scheduler.BukkitTask popTask;
+    private boolean popBusy;
+    private long popSince;
+    private int popDone, popAll, popTrees, popNodes, popAnimals;
+
+    private boolean populate(CommandSender s, String[] a) {
+        World w = plugin.getMapWorld();
+        if (w == null) { msg(s, "Wereld genzmap niet gevonden."); return true; }
+        if (a.length >= 2 && a[1].equalsIgnoreCase("stop")) { popQueue.clear(); msg(s, "Populate gestopt."); return true; }
+        if (a.length >= 2 && a[1].equalsIgnoreCase("status")) {
+            msg(s, "Populate: " + popDone + "/" + popAll + " plekken klaar, " + popTrees + " bomen, " + popNodes + " nodes, " + popAnimals + " dierplekken.");
+            return true;
+        }
+        if (!popQueue.isEmpty() || (popBusy && System.currentTimeMillis() - popSince < 30000L)) { msg(s, "Er loopt al een populate. Stoppen kan met /genzplace populate stop."); return true; }
+        int radius = 1500, step = 200;
+        double cx = w.getSpawnLocation().getX(), cz = w.getSpawnLocation().getZ();
+        if (s instanceof Player pl && pl.getWorld().equals(w)) { cx = pl.getLocation().getX(); cz = pl.getLocation().getZ(); }
+        try {
+            if (a.length > 1) radius = Math.max(100, Math.min(20000, Integer.parseInt(a[1])));
+            if (a.length > 2) step = Math.max(80, Math.min(1000, Integer.parseInt(a[2])));
+            if (a.length > 4) { cx = Double.parseDouble(a[3]); cz = Double.parseDouble(a[4]); }
+        } catch (NumberFormatException ex) { msg(s, "Gebruik: /genzplace populate [radius] [stap] [x z]  |  populate stop  |  populate status"); return true; }
+        org.bukkit.WorldBorder wb = w.getWorldBorder();
+        double lim = wb.getSize() / 2.0 - 40;
+        double bx = wb.getCenter().getX(), bz = wb.getCenter().getZ();
+        List<int[]> pts = new ArrayList<>();
+        for (double x = cx - radius; x <= cx + radius; x += step) {
+            for (double z = cz - radius; z <= cz + radius; z += step) {
+                int px = (int) (x + (rnd.nextDouble() - 0.5) * step * 0.6), pz = (int) (z + (rnd.nextDouble() - 0.5) * step * 0.6);
+                if (Math.abs(px - bx) > lim || Math.abs(pz - bz) > lim) continue;
+                pts.add(new int[]{px, pz});
+            }
+        }
+        final double fcx = cx, fcz = cz;
+        pts.sort(java.util.Comparator.comparingDouble(q -> Math.hypot(q[0] - fcx, q[1] - fcz)));
+        popQueue.addAll(pts);
+        popAll = pts.size();
+        popDone = 0; popTrees = 0; popNodes = 0; popAnimals = 0;
+        msg(s, "Populate gestart: " + pts.size() + " plekken (radius " + radius + ", stap " + step + "), ongeveer 1 plek per seconde. Volg met /genzplace populate status.");
+        if (popTask != null) popTask.cancel();
+        popTask = org.bukkit.Bukkit.getScheduler().runTaskTimer(plugin, () -> popTick(w), 20L, 20L);
+        return true;
+    }
+
+    private void popTick(World w) {
+        if (popBusy && System.currentTimeMillis() - popSince < 30000L) return;
+        popBusy = false;
+        int[] pt = popQueue.poll();
+        if (pt == null) {
+            if (popTask != null) { popTask.cancel(); popTask = null; }
+            plugin.getLogger().info("Populate klaar: " + popTrees + " bomen, " + popNodes + " nodes, " + popAnimals + " dierplekken.");
+            return;
+        }
+        popBusy = true;
+        popSince = System.currentTimeMillis();
+        List<java.util.concurrent.CompletableFuture<org.bukkit.Chunk>> fs = new ArrayList<>();
+        for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) fs.add(w.getChunkAtAsync((pt[0] >> 4) + dx, (pt[1] >> 4) + dz));
+        java.util.concurrent.CompletableFuture.allOf(fs.toArray(new java.util.concurrent.CompletableFuture[0])).whenComplete((v, ex) ->
+                org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+                    try { if (ex == null) popPoint(w, pt[0], pt[1]); }
+                    catch (Throwable t) { plugin.getLogger().warning("Populate fout: " + t); }
+                    finally { popDone++; popBusy = false; }
+                }));
+    }
+
+    private void popPoint(World w, int cx, int cz) {
+        popTrees += scatterAt(w, cx, cz, true, "random", 7, 44);
+        popNodes += scatterAt(w, cx, cz, false, "stone", 2, 44);
+        popNodes += scatterAt(w, cx, cz, false, "coal", 1, 44);
+        popNodes += scatterAt(w, cx, cz, false, "iron", 1, 44);
+        if (rnd.nextInt(2) == 0) popNodes += scatterAt(w, cx, cz, false, "sulfur", 1, 44);
+        popNodes += scatterAt(w, cx, cz, false, "dirt", 1, 44);
+        popNodes += scatterAt(w, cx, cz, false, "sand", 2, 44);
+        if (rnd.nextInt(2) == 0) popAnimals += wild.scatter(w, cx, cz, 1, 44);
+    }
+
+    private int scatterAt(World w, int cx, int cz, boolean tree, String type, int count, int radius) {
+        int done = 0, tries = 0;
+        List<int[]> used = new ArrayList<>();
+        int gap = tree ? 4 : 8;
+        while (done < count && tries < count * 25) {
+            tries++;
+            double ang = rnd.nextDouble() * Math.PI * 2, r = Math.sqrt(rnd.nextDouble()) * radius;
+            int x = cx + (int) Math.round(Math.cos(ang) * r), z = cz + (int) Math.round(Math.sin(ang) * r);
+            if (!w.isChunkLoaded(x >> 4, z >> 4)) continue;
+            Block ground = w.getBlockAt(x, w.getHighestBlockYAt(x, z, HeightMap.MOTION_BLOCKING_NO_LEAVES), z);
+            boolean close = false;
+            for (int[] u : used) if (Math.abs(u[0] - x) < gap && Math.abs(u[1] - z) < gap) { close = true; break; }
+            if (close) continue;
+            Material g = ground.getType();
+            boolean okGround = tree ? (g == Material.GRASS_BLOCK || g == Material.DIRT || g == Material.PODZOL || g == Material.COARSE_DIRT)
+                    : (g == Material.GRASS_BLOCK || g == Material.SAND || g == Material.RED_SAND || g == Material.DIRT || g == Material.COARSE_DIRT);
+            if (!okGround) continue;
+            if (!tree && type.equals("sand") && g != Material.SAND && g != Material.RED_SAND) continue;
+            if (!tree && type.equals("dirt") && g == Material.SAND) continue;
+            int gx = ground.getX(), gy = ground.getY(), gz = ground.getZ();
+            List<Block> touched = new ArrayList<>();
+            java.util.Map<Long, String> orig = new java.util.HashMap<>();
+            LimitedRegion region = region(w, touched, orig);
+            boolean ok;
+            String kind = "tree";
+            if (tree) ok = placeTree(w, region, type, gx, gy, gz, touched);
+            else { kind = nodeKind(type, g); ok = placeNode(region, kind, gx, gy, gz); }
+            if (ok) {
+                done++; used.add(new int[]{gx, gz});
+                for (Block b : touched) if (b.getBlockData() instanceof Leaves lv && !lv.isPersistent()) { lv.setPersistent(true); b.setBlockData(lv, false); }
+                gather.create(w, kind, touched, orig);
+            }
+        }
+        return done;
     }
 
     private boolean placeTree(World w, LimitedRegion region, String type, int x, int y, int z, List<Block> touched) {
