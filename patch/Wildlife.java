@@ -270,7 +270,7 @@ public final class Wildlife implements Listener {
         l.setPitch(0f);
         for (int i = 0; i < PN.length; i++) {
             if (pv != null && pv[i] == null) continue;
-            final String mname = "genzmap:m2_" + s.kind + (pv == null ? "" : "_" + PN[i]);
+            final String mname = "genzmap:m2_" + s.kind + (pv == null ? "" : "_" + PN[i].toLowerCase());
             ItemDisplay d = le.getWorld().spawn(l, ItemDisplay.class, disp -> {
                 ItemStack it = new ItemStack(Material.PAPER);
                 ItemMeta im = it.getItemMeta();
