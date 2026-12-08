@@ -24,14 +24,16 @@ public final class PlaceCommand extends Command {
     private final GenzMapPlugin plugin;
     private final BlockGuard guard;
     private final Gather gather;
+    private final Wildlife wild;
     private final Random rnd = new Random();
     private final java.util.ArrayDeque<List<Gather.Group>> history = new java.util.ArrayDeque<>();
 
-    PlaceCommand(GenzMapPlugin plugin, BlockGuard guard, Gather gather) {
+    PlaceCommand(GenzMapPlugin plugin, BlockGuard guard, Gather gather, Wildlife wild) {
         super("genzplace", "Place trees and resource nodes", "/genzplace <tree|node> <type> [count] [radius]", List.of("plaats"));
         this.plugin = plugin;
         this.guard = guard;
         this.gather = gather;
+        this.wild = wild;
     }
 
     private static final String[] TREES = {"random", "oak", "birch", "big", "1", "2", "3", "4", "5"};
@@ -39,8 +41,9 @@ public final class PlaceCommand extends Command {
 
     @Override
     public List<String> tabComplete(CommandSender s, String alias, String[] a) {
+        if (a.length >= 2 && a[0].equalsIgnoreCase("animal")) return wild.tab(a);
         List<String> out = new ArrayList<>();
-        if (a.length == 1) { out.add("tree"); out.add("node"); out.add("undo"); out.add("remove"); out.add("size"); out.add("regrow"); }
+        if (a.length == 1) { out.add("animal"); out.add("tree"); out.add("node"); out.add("undo"); out.add("remove"); out.add("size"); out.add("regrow"); }
         else if (a.length == 2) {
             if (a[0].equalsIgnoreCase("regrow")) { out.add("tree"); out.add("node"); }
             else if (a[0].equalsIgnoreCase("remove")) { out.add("5"); out.add("20"); out.add("50"); }
@@ -61,6 +64,7 @@ public final class PlaceCommand extends Command {
         if (!(s instanceof Player p) || !p.isOp()) { msg(s, "Alleen voor ops."); return true; }
         World w = plugin.getMapWorld();
         if (w == null || !p.getWorld().equals(w)) { msg(p, "Dit kan alleen in de wereld genzmap."); return true; }
+        if (a.length >= 1 && a[0].equalsIgnoreCase("animal")) return wild.command(p, a);
         if (a.length >= 1 && a[0].equalsIgnoreCase("undo")) {
             if (history.isEmpty()) { msg(p, "Niets om ongedaan te maken."); return true; }
             List<Gather.Group> last = history.pop();
@@ -109,6 +113,7 @@ public final class PlaceCommand extends Command {
         }
         if (a.length < 2 || !(a[0].equalsIgnoreCase("tree") || a[0].equalsIgnoreCase("node"))) {
             msg(p, "Gebruik: /genzplace tree <random|oak|birch|big|1-5> [aantal] [radius]");
+            msg(p, "         /genzplace animal <boar|chicken|deer|rabbit|wolf|bear|random> [aantal] [radius]  (zie ook /genzplace animal)");
             msg(p, "         /genzplace node <random|stone|coal|iron|sulfur> [aantal] [radius]");
             msg(p, "Zonder aantal: 1 op het blok waar je naar kijkt. Met aantal: verspreid om je heen.");
             msg(p, "/genzplace undo = laatste keer weghalen | /genzplace remove [radius] [tree|node] = die waar je naar kijkt of alles om je heen weghalen | /genzplace size <0.2-3> = node-grootte | /genzplace regrow tree|node <minuten>");
