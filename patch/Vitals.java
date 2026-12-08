@@ -48,6 +48,7 @@ public final class Vitals implements Listener {
         double thirst = 100, stam = 100, max = 100, xp = 0;
         double lx, lz;
         boolean exhausted;
+        boolean fake;
     }
 
     private final GenzMapPlugin plugin;
@@ -158,6 +159,9 @@ public final class Vitals implements Listener {
                 else if (v.exhausted && v.stam >= 20) v.exhausted = false;
                 boolean noSprint = v.exhausted || v.thirst <= 25;
                 if (noSprint && p.isSprinting()) p.setSprinting(false);
+                // the client only stops sprinting for real when its food level is 6 or lower, so tell it that (client-side only)
+                if (noSprint) { p.sendHealthUpdate(p.getHealth(), 6, 0f); v.fake = true; }
+                else if (v.fake) { p.sendHealthUpdate(); v.fake = false; }
                 // sprinting is blocked on the server, but the client keeps running; a strong slowness makes running no faster than walking
                 if (v.exhausted) {
                     p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, 2, true, false, false));
