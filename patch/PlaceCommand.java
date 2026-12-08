@@ -243,21 +243,21 @@ public final class PlaceCommand extends Command {
     }
 
     private void popPoint(World w, int cx, int cz) {
-        popTrees += scatterAt(w, cx, cz, true, "random", 7, 44);
-        popNodes += scatterAt(w, cx, cz, false, "stone", 2, 44);
-        popNodes += scatterAt(w, cx, cz, false, "coal", 1, 44);
-        popNodes += scatterAt(w, cx, cz, false, "iron", 1, 44);
-        if (rnd.nextInt(2) == 0) popNodes += scatterAt(w, cx, cz, false, "sulfur", 1, 44);
-        popNodes += scatterAt(w, cx, cz, false, "dirt", 1, 44);
-        popNodes += scatterAt(w, cx, cz, false, "sand", 2, 44);
+        popTrees += scatterAt(w, cx, cz, true, "random", 16, 44);
+        popNodes += scatterAt(w, cx, cz, false, "stone", 3, 44);
+        popNodes += scatterAt(w, cx, cz, false, "coal", 2, 44);
+        popNodes += scatterAt(w, cx, cz, false, "iron", 2, 44);
+        popNodes += scatterAt(w, cx, cz, false, "sulfur", 2, 44);
+        popNodes += scatterAt(w, cx, cz, false, "dirt", 2, 44);
+        popNodes += scatterAt(w, cx, cz, false, "sand", 3, 44);
         if (rnd.nextInt(2) == 0) popAnimals += wild.scatter(w, cx, cz, 1, 44);
     }
 
     private int scatterAt(World w, int cx, int cz, boolean tree, String type, int count, int radius) {
         int done = 0, tries = 0;
         List<int[]> used = new ArrayList<>();
-        int gap = tree ? 4 : 8;
-        while (done < count && tries < count * 25) {
+        int gap = tree ? 4 : 10;
+        while (done < count && tries < count * (type.equals("sand") ? 70 : 30)) {
             tries++;
             double ang = rnd.nextDouble() * Math.PI * 2, r = Math.sqrt(rnd.nextDouble()) * radius;
             int x = cx + (int) Math.round(Math.cos(ang) * r), z = cz + (int) Math.round(Math.sin(ang) * r);
