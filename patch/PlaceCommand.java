@@ -191,9 +191,9 @@ public final class PlaceCommand extends Command {
             return true;
         }
         if (!popQueue.isEmpty() || (popBusy && System.currentTimeMillis() - popSince < 30000L)) { msg(s, "Er loopt al een populate. Stoppen kan met /genzplace populate stop."); return true; }
-        int radius = 1500, step = 200;
-        double cx = w.getSpawnLocation().getX(), cz = w.getSpawnLocation().getZ();
-        if (s instanceof Player pl && pl.getWorld().equals(w)) { cx = pl.getLocation().getX(); cz = pl.getLocation().getZ(); }
+        int radius = 10000, step = 250; // default: the whole map
+        double cx = w.getWorldBorder().getCenter().getX(), cz = w.getWorldBorder().getCenter().getZ();
+        if (a.length > 1 && s instanceof Player pl && pl.getWorld().equals(w)) { cx = pl.getLocation().getX(); cz = pl.getLocation().getZ(); }
         try {
             if (a.length > 1) radius = Math.max(100, Math.min(20000, Integer.parseInt(a[1])));
             if (a.length > 2) step = Math.max(80, Math.min(1000, Integer.parseInt(a[2])));
@@ -247,7 +247,7 @@ public final class PlaceCommand extends Command {
         popNodes += scatterAt(w, cx, cz, false, "stone", 3, 44);
         popNodes += scatterAt(w, cx, cz, false, "coal", 2, 44);
         popNodes += scatterAt(w, cx, cz, false, "iron", 2, 44);
-        popNodes += scatterAt(w, cx, cz, false, "sulfur", 2, 44);
+        if (rnd.nextInt(3) == 0) popNodes += scatterAt(w, cx, cz, false, "sulfur", 1, 44);
         popNodes += scatterAt(w, cx, cz, false, "dirt", 2, 44);
         popNodes += scatterAt(w, cx, cz, false, "sand", 3, 44);
         if (rnd.nextInt(2) == 0) popAnimals += wild.scatter(w, cx, cz, 1, 44);
