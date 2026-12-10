@@ -458,12 +458,12 @@ public final class Wildlife implements Listener {
 
     static String nameOf(String kind) {
         return switch (kind) {
-            case "boar" -> "zwijn";
-            case "chicken" -> "kip";
-            case "deer" -> "hert";
-            case "rabbit" -> "konijn";
+            case "boar" -> "boar";
+            case "chicken" -> "chicken";
+            case "deer" -> "deer";
+            case "rabbit" -> "rabbit";
             case "wolf" -> "wolf";
-            default -> "beer";
+            default -> "bear";
         };
     }
 
@@ -487,23 +487,23 @@ public final class Wildlife implements Listener {
             case "wolf" -> Material.MUTTON;
             default -> Material.BEEF;
         };
-        return named(m, n, "Rauw " + nameOf(kind) + "vlees", NamedTextColor.RED, "~gz~meat~" + kind + "~", "Kook of rooster het eerst.");
+        return named(m, n, "Raw " + nameOf(kind) + " meat", NamedTextColor.RED, "~gz~meat~" + kind + "~", "Cook or roast it first.");
     }
 
     public static ItemStack fat(int n) {
-        return named(Material.HONEYCOMB, n, "Dierenvet", NamedTextColor.YELLOW, "~gz~fat~", "Voor looien en koken.");
+        return named(Material.HONEYCOMB, n, "Animal Fat", NamedTextColor.YELLOW, "~gz~fat~", "For tanning and cooking.");
     }
 
     public static ItemStack fur(String kind, int n) {
-        return named(Material.RABBIT_HIDE, n, "Vacht (" + nameOf(kind) + ")", NamedTextColor.GOLD, "~gz~fur~" + kind + "~", "Maak er kleding van.");
+        return named(Material.RABBIT_HIDE, n, "Fur (" + nameOf(kind) + ")", NamedTextColor.GOLD, "~gz~fur~" + kind + "~", "Make clothes from it.");
     }
 
     public static ItemStack feather(int n) {
-        return named(Material.FEATHER, n, "Veer", NamedTextColor.WHITE, "~gz~feather~");
+        return named(Material.FEATHER, n, "Feather", NamedTextColor.WHITE, "~gz~feather~");
     }
 
     public static ItemStack dung(int n) {
-        return named(Material.BROWN_DYE, n, "Mest", NamedTextColor.DARK_GREEN, "~gz~dung~", "Mengen met aarde voor potgrond.");
+        return named(Material.BROWN_DYE, n, "Dung", NamedTextColor.DARK_GREEN, "~gz~dung~", "Mix with soil for potting soil.");
     }
 
     // ---------------------------------------------------------------- command: /genzplace animal ...
