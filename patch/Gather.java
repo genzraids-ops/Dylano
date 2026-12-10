@@ -489,7 +489,19 @@ public final class Gather implements Listener {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             drop(w, center, main);
             if (!g.type.equals("stone") && !g.type.equals("dirt") && !g.type.equals("sand")) drop(w, center, new ItemStack(Material.STONE, Math.max(1, (int) Math.round(4 * factor(g)))));
+            if (g.type.equals("iron") && java.util.concurrent.ThreadLocalRandom.current().nextDouble() < 0.15) drop(w, center, hqm(3 + java.util.concurrent.ThreadLocalRandom.current().nextInt(3)));
         }, 6L);
+    }
+
+    /** High Quality Metal: 15% chance from an iron node, 3-5 pieces. Same item as the Skript bldHqmItem(). */
+    private static ItemStack hqm(int n) {
+        ItemStack it = new ItemStack(Material.NETHERITE_SCRAP, n);
+        ItemMeta im = it.getItemMeta();
+        net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer ls = net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand();
+        im.displayName(ls.deserialize("&b&lHigh Quality Metal").decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+        im.lore(List.of(ls.deserialize("&7Rare metal. Used for Armored structures.").decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false), ls.deserialize("&0~gz~hqm~").decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false)));
+        it.setItemMeta(im);
+        return it;
     }
 
     // ------------------------------------------------------------------ a felled tree grows somewhere else
