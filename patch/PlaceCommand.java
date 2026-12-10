@@ -250,6 +250,7 @@ public final class PlaceCommand extends Command {
         if (rnd.nextInt(3) == 0) popNodes += scatterAt(w, cx, cz, false, "sulfur", 1, 44);
         popNodes += scatterAt(w, cx, cz, false, "dirt", 2, 44);
         popNodes += scatterAt(w, cx, cz, false, "sand", 3, 44);
+        popNodes += scatterAt(w, cx, cz, false, "cloth", 3, 44);
         if (rnd.nextInt(2) == 0) popAnimals += wild.scatter(w, cx, cz, 1, 44);
     }
 
@@ -267,18 +268,29 @@ public final class PlaceCommand extends Command {
             for (int[] u : used) if (Math.abs(u[0] - x) < gap && Math.abs(u[1] - z) < gap) { close = true; break; }
             if (close) continue;
             Material g = ground.getType();
-            boolean okGround = tree ? (g == Material.GRASS_BLOCK || g == Material.DIRT || g == Material.PODZOL || g == Material.COARSE_DIRT)
+            boolean desert = g == Material.SAND || g == Material.RED_SAND;
+            if (tree && desert && !type.equals("random")) continue;
+            if (tree && desert && rnd.nextInt(4) != 0) continue;
+            boolean okGround = tree ? (g == Material.GRASS_BLOCK || g == Material.DIRT || g == Material.PODZOL || g == Material.COARSE_DIRT || desert)
                     : (g == Material.GRASS_BLOCK || g == Material.SAND || g == Material.RED_SAND || g == Material.DIRT || g == Material.COARSE_DIRT);
             if (!okGround) continue;
             if (!tree && type.equals("sand") && g != Material.SAND && g != Material.RED_SAND) continue;
             if (!tree && type.equals("dirt") && g == Material.SAND) continue;
             int gx = ground.getX(), gy = ground.getY(), gz = ground.getZ();
+            if (!tree && type.equals("cloth")) {
+                if (!(g == Material.GRASS_BLOCK || g == Material.DIRT || g == Material.COARSE_DIRT)) continue;
+                Block above = w.getBlockAt(gx, gy + 1, gz);
+                if (!above.getType().isAir()) continue;
+                above.setType(Material.FLOWERING_AZALEA, false);
+                done++; used.add(new int[]{gx, gz});
+                continue;
+            }
             List<Block> touched = new ArrayList<>();
             java.util.Map<Long, String> orig = new java.util.HashMap<>();
             LimitedRegion region = region(w, touched, orig);
             boolean ok;
             String kind = "tree";
-            if (tree) ok = placeTree(w, region, type, gx, gy, gz, touched);
+            if (tree) ok = desert ? placeDeadTree(region, gx, gy, gz) : placeTree(w, region, type, gx, gy, gz, touched);
             else { kind = nodeKind(type, g); ok = placeNode(region, kind, gx, gy, gz); }
             if (ok) {
                 done++; used.add(new int[]{gx, gz});
@@ -287,6 +299,29 @@ public final class PlaceCommand extends Command {
             }
         }
         return done;
+    }
+
+    /** A dead, bare desert tree: a trunk with a few bare branches. */
+    private boolean placeDeadTree(LimitedRegion region, int x, int y, int z) {
+        int h = 4 + rnd.nextInt(3);
+        for (int i = 1; i <= h; i++) {
+            if (!region.isInRegion(x, y + i, z)) return false;
+            if (!region.getType(x, y + i, z).isAir()) return false;
+        }
+        for (int i = 1; i <= h; i++) region.setBlockData(x, y + i, z, Material.STRIPPED_OAK_LOG.createBlockData());
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        int br = 2 + rnd.nextInt(2);
+        for (int k = 0; k < br; k++) {
+            int[] d = dirs[rnd.nextInt(4)];
+            int by = y + h - 1 - rnd.nextInt(2);
+            int len = 1 + rnd.nextInt(2);
+            for (int l = 1; l <= len; l++) {
+                int bx = x + d[0] * l, bz = z + d[1] * l;
+                if (!region.isInRegion(bx, by, bz) || !region.getType(bx, by, bz).isAir()) break;
+                region.setBlockData(bx, by, bz, Material.STRIPPED_OAK_LOG.createBlockData());
+            }
+        }
+        return true;
     }
 
     private boolean placeTree(World w, LimitedRegion region, String type, int x, int y, int z, List<Block> touched) {
