@@ -49,6 +49,7 @@ public final class Vitals implements Listener {
         double lx, lz;
         boolean exhausted;
         boolean fake;
+        long hold;
     }
 
     private final GenzMapPlugin plugin;
@@ -170,7 +171,7 @@ public final class Vitals implements Listener {
                 }
                 if (v.thirst <= 0 && n % 50 == 0 && p.getHealth() > 2.0) p.damage(1.0);
             }
-            p.sendActionBar(hud(v));
+            if (n >= v.hold) p.sendActionBar(hud(v));
         }
     }
 
@@ -264,7 +265,7 @@ public final class Vitals implements Listener {
         @Override
         public List<String> tabComplete(CommandSender s, String alias, String[] a) {
             List<String> out = new ArrayList<>();
-            if (a.length == 1) { out.add("thirst"); out.add("stamina"); out.add("max"); out.add("reset"); out.add("info"); }
+            if (a.length == 1) { out.add("thirst"); out.add("stamina"); out.add("max"); out.add("reset"); out.add("info"); out.add("hold"); }
             else if (a.length == 2) for (Player p : Bukkit.getOnlinePlayers()) out.add(p.getName());
             else if (a.length == 3) { out.add("add"); out.add("set"); }
             String last = a.length == 0 ? "" : a[a.length - 1].toLowerCase(Locale.ROOT);
@@ -289,6 +290,7 @@ public final class Vitals implements Listener {
                 case "thirst" -> { if (a.length > 3) v.thirst = clamp(set ? num : v.thirst + num, 0, 100); }
                 case "stamina" -> { if (a.length > 3) v.stam = clamp(set ? num : v.stam + num, 0, v.max); }
                 case "max" -> { if (a.length > 3) v.max = clamp(set ? num : v.max + num, 100, CAP); }
+                case "hold" -> { if (a.length > 3) v.hold = vt.n + (long) (num / 4); }
                 case "reset" -> { v.thirst = 100; v.max = 100; v.stam = 100; v.xp = 0; v.exhausted = false; }
                 default -> { }
             }
