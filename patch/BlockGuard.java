@@ -123,6 +123,8 @@ public final class BlockGuard implements Listener {
         if (b.getType() == org.bukkit.Material.CACTUS && !placed(b)) {
             // natural cactus can be cut (a custom food will be added later); the whole stack grows back slowly
             e.setDropItems(false);
+            java.util.Random rr = new java.util.Random();
+            b.getWorld().dropItemNaturally(b.getLocation().add(0.5, 0.5, 0.5), Components.cactusFlesh(1 + rr.nextInt(3)));
             long delay = 30L * 60_000L;
             Block c = b;
             while (c.getType() == org.bukkit.Material.CACTUS) {
@@ -130,6 +132,19 @@ public final class BlockGuard implements Listener {
                 if (c != b) c.setType(org.bukkit.Material.AIR, false);
                 c = c.getRelative(0, 1, 0);
             }
+            return;
+        }
+        if ((b.getType() == org.bukkit.Material.WARPED_SIGN || b.getType() == org.bukkit.Material.WARPED_WALL_SIGN) && !placed(b)) {
+            // road sign: breaks into scrap and components, grows back after 15 minutes
+            e.setDropItems(false);
+            java.util.Random rr = new java.util.Random();
+            org.bukkit.Location at = b.getLocation().add(0.5, 0.5, 0.5);
+            b.getWorld().dropItemNaturally(at, Components.item("scrap", 1 + rr.nextInt(3)));
+            if (rr.nextInt(100) < 35) b.getWorld().dropItemNaturally(at, Components.item("sheetmetal", 1 + rr.nextInt(2)));
+            if (rr.nextInt(100) < 20) b.getWorld().dropItemNaturally(at, Components.item("gears", 1));
+            if (rr.nextInt(100) < 12) b.getWorld().dropItemNaturally(at, Components.item("metalpipe", 1));
+            if (rr.nextInt(100) < 10) b.getWorld().dropItemNaturally(at, Components.item("tarp", 1));
+            trees.schedule(b.getWorld().getName(), b.getX(), b.getY(), b.getZ(), b.getBlockData().getAsString(), 15L * 60_000L);
             return;
         }
         if (!placed(b) && soft(b.getType()) && inOwnCupboard(e.getPlayer(), b)) {

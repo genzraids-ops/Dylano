@@ -488,6 +488,7 @@ public final class Gather implements Listener {
         };
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             drop(w, center, main);
+            if (g.type.equals("dirt") && new java.util.Random().nextInt(100) < 50) drop(w, center, Components.cloth(1 + new java.util.Random().nextInt(3)));
             if (!g.type.equals("stone") && !g.type.equals("dirt") && !g.type.equals("sand")) drop(w, center, new ItemStack(Material.STONE, Math.max(1, (int) Math.round(4 * factor(g)))));
             if (g.type.equals("iron") && java.util.concurrent.ThreadLocalRandom.current().nextDouble() < 0.15) drop(w, center, hqm(3 + java.util.concurrent.ThreadLocalRandom.current().nextInt(3)));
         }, 6L);

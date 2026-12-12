@@ -236,7 +236,28 @@ final class Structures {
     private void road(int x1, int z1, int x2, int z2, int cx, int cz, int maxR) {
         for (int x = Math.max(Math.min(x1, x2), ox); x <= Math.min(Math.max(x1, x2), ox + 15); x++)
             for (int z = Math.max(Math.min(z1, z2), oz); z <= Math.min(Math.max(z1, z2), oz + 15); z++)
-                if (Math.hypot(x - cx, z - cz) <= maxR) sink.set(x - ox, y0, z - oz, pathMat(x, z));
+                if (Math.hypot(x - cx, z - cz) <= maxR) {
+                    sink.set(x - ox, y0, z - oz, pathMat(x, z));
+                    if (hash(x * 17 + 3, z * 31 + 5) < 0.012) roadSign(x, z);
+                }
+    }
+
+    /** A breakable road sign (warped sign). BlockGuard turns breaking it into scrap and components, and it grows back. */
+    private void roadSign(int x, int z) {
+        BlockData b = Material.WARPED_SIGN.createBlockData();
+        if (b instanceof org.bukkit.block.data.Rotatable r) {
+            BlockFace[] fs = {BlockFace.NORTH, BlockFace.EAST, BlockFace.SOUTH, BlockFace.WEST, BlockFace.NORTH_EAST, BlockFace.SOUTH_WEST};
+            r.setRotation(fs[(int) (hash(x + 9, z - 4) * fs.length) % fs.length]);
+            d(x, y0 + 1, z, r);
+        }
+    }
+
+    /** Loose crates (chests with component loot) scattered around a build. */
+    private void crates(int cx, int cz, int n, int range) {
+        for (int i = 0; i < n; i++) {
+            int x = cx + j(range), z = cz + j(range);
+            chest(x, y0 + 1, z, SIDES[rnd.nextInt(4)], "crate");
+        }
     }
 
     private void post(int x, int z, int h) {
@@ -662,6 +683,12 @@ final class Structures {
             case "volcano" -> { }
             default -> village(cx, cz, 3, 3, 28, 8, 12, 5, 7, Material.STONE_BRICKS,
                     new Material[]{Material.STONE_BRICKS, Material.COBBLESTONE}, Math.max(30, m.r() - 20));
+        }
+        switch (m.id()) {
+            case "junkyard", "trainyard" -> crates(cx, cz, 14, 50);
+            case "gas", "radio", "ranch", "harbor", "refinery" -> crates(cx, cz, 8, 35);
+            case "military", "airfield" -> crates(cx, cz, 10, 45);
+            default -> { }
         }
     }
 
