@@ -198,22 +198,52 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
         p.sendActionBar(Component.text("Map zoom: " + names[l], NamedTextColor.YELLOW));
     }
 
+    /** Location next to the cupboard (player base) of the named player, or null. */
+    private Location baseOf(String name) {
+        if (world == null) return null;
+        Object ids = BlockGuard.sk("cb::ids::" + world.getName().toLowerCase() + "::*");
+        if (!(ids instanceof Map<?, ?> m)) return null;
+        for (Object idv : m.values()) {
+            String id = String.valueOf(idv);
+            Object x = BlockGuard.sk("cb::" + id + "::x"), z = BlockGuard.sk("cb::" + id + "::z");
+            if (!(x instanceof Number) || !(z instanceof Number)) continue;
+            String own = baseOwnerName(id);
+            if (own == null || !own.equalsIgnoreCase(name)) continue;
+            int bx = ((Number) x).intValue(), bz = ((Number) z).intValue();
+            return new Location(world, bx + 0.5, world.getHighestBlockYAt(bx, bz) + 1, bz + 0.5);
+        }
+        return null;
+    }
+
+    private String baseOwnerName(String id) {
+        try {
+            String own = String.valueOf(BlockGuard.sk("cb::" + id + "::owner"));
+            return Bukkit.getOfflinePlayer(UUID.fromString(own)).getName();
+        } catch (Exception e) { return null; }
+    }
+
     @Override
     public boolean onCommand(CommandSender s, Command c, String label, String[] a) {
         switch (c.getName().toLowerCase(Locale.ROOT)) {
             case "gotomapp" -> {
                 if (!(s instanceof Player p)) { s.sendMessage("Players only."); return true; }
+                if (!p.isOp()) { p.sendMessage(Component.text("Only operators can use /gotomapp.", NamedTextColor.RED)); return true; }
                 if (world == null) { p.sendMessage(Component.text("The map world is not loaded (check the console).", NamedTextColor.RED)); return true; }
                 Location to;
                 if (a.length == 0) to = gen.getFixedSpawnLocation(world, null);
                 else {
-                    MapData.Monument m = md.find(String.join("_", a));
-                    if (m == null) { p.sendMessage(Component.text("Unknown place. Try /gotomapp outpost", NamedTextColor.RED)); return true; }
-                    int x = m.x() + (m.r() > 0 ? Math.min(m.r() - 10, 25) : 10), z = m.z();
-                    to = new Location(world, x + 0.5, world.getHighestBlockYAt(x, z) + 1, z + 0.5);
+                    String key = String.join("_", a);
+                    MapData.Monument m = md.find(key);
+                    if (m != null) {
+                        int x = m.x() + (m.r() > 0 ? Math.min(m.r() - 10, 25) : 10), z = m.z();
+                        to = new Location(world, x + 0.5, world.getHighestBlockYAt(x, z) + 1, z + 0.5);
+                    } else {
+                        to = baseOf(a[0]);
+                        if (to == null) { p.sendMessage(Component.text("Unknown place or player base. Try /gotomapp city, /gotomapp town or /gotomapp <player>", NamedTextColor.RED)); return true; }
+                    }
                 }
                 p.teleport(to);
-                p.sendMessage(Component.text("Welcome to the Genzraid map.", NamedTextColor.GREEN));
+                p.sendMessage(Component.text("Teleported on the Genzraid map.", NamedTextColor.GREEN));
             }
             case "map" -> {
                 if (!(s instanceof Player p)) { s.sendMessage("Players only."); return true; }
@@ -245,7 +275,18 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
     public List<String> onTabComplete(CommandSender s, Command c, String label, String[] a) {
         List<String> out = new ArrayList<>();
         if (c.getName().equalsIgnoreCase("gotomapp") && md != null && a.length == 1) {
-            for (MapData.Monument m : md.places) if (m.id().startsWith(a[0].toLowerCase(Locale.ROOT))) out.add(m.id());
+            String pre = a[0].toLowerCase(Locale.ROOT);
+            for (MapData.Monument m : md.places) {
+                String sid = m.id().startsWith("d_") ? m.id().substring(2) : m.id();
+                if (sid.startsWith(pre)) out.add(sid);
+            }
+            if (world != null) {
+                Object ids = BlockGuard.sk("cb::ids::" + world.getName().toLowerCase() + "::*");
+                if (ids instanceof Map<?, ?> mm) for (Object idv : mm.values()) {
+                    String nm = baseOwnerName(String.valueOf(idv));
+                    if (nm != null && nm.toLowerCase(Locale.ROOT).startsWith(pre) && !out.contains(nm)) out.add(nm);
+                }
+            }
         } else if (c.getName().equalsIgnoreCase("map") && a.length == 1) { out.add("builds"); out.add("open"); }
         return out;
     }

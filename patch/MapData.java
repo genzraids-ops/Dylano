@@ -170,7 +170,8 @@ public final class MapData {
     public Monument find(String key) {
         String k = key.toLowerCase().replace(' ', '_');
         for (Monument m : places) {
-            if (m.id().equals(k) || m.name().toLowerCase().replace(' ', '_').equals(k)) return m;
+            String sid = m.id().startsWith("d_") ? m.id().substring(2) : m.id();
+            if (m.id().equals(k) || sid.equals(k) || m.name().toLowerCase().replace(' ', '_').equals(k)) return m;
         }
         return null;
     }
