@@ -245,7 +245,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
     public List<String> onTabComplete(CommandSender s, Command c, String label, String[] a) {
         List<String> out = new ArrayList<>();
         if (c.getName().equalsIgnoreCase("gotomapp") && md != null && a.length == 1) {
-            for (MapData.Monument m : md.monuments) if (m.id().startsWith(a[0].toLowerCase(Locale.ROOT))) out.add(m.id());
+            for (MapData.Monument m : md.places) if (m.id().startsWith(a[0].toLowerCase(Locale.ROOT))) out.add(m.id());
         } else if (c.getName().equalsIgnoreCase("map") && a.length == 1) { out.add("builds"); out.add("open"); }
         return out;
     }

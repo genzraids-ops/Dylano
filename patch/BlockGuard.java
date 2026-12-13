@@ -175,7 +175,7 @@ public final class BlockGuard implements Listener {
     private static boolean skTried;
 
     /** Reads a Skript variable (the cupboard script keeps its areas there). */
-    private static Object sk(String name) {
+    static Object sk(String name) {
         try {
             if (!skTried) {
                 skTried = true;

@@ -28,6 +28,8 @@ public final class MapData {
     public final byte[] biome;
     public final byte[] trees;
     public final List<Monument> monuments = new ArrayList<>();
+    /** Every named place from meta.json (monuments, caves, structures, towns): shown on the map and usable with /gotomapp. */
+    public final List<Monument> places = new ArrayList<>();
     public final String spawn;
 
     private MapData(int grid, int cell, int half, int sea, short[] h, byte[] b, byte[] t, String spawn) {
@@ -54,9 +56,10 @@ public final class MapData {
         JsonArray arr = meta.getAsJsonArray("locations");
         for (JsonElement e : arr) {
             JsonObject o = e.getAsJsonObject();
-            if (!KEEP.contains(o.get("id").getAsString())) continue;
-            md.monuments.add(new Monument(o.get("id").getAsString(), o.get("name").getAsString(), o.get("type").getAsString(),
-                    o.get("x").getAsInt(), o.get("z").getAsInt(), o.get("r").getAsInt()));
+            Monument mo = new Monument(o.get("id").getAsString(), o.get("name").getAsString(), o.get("type").getAsString(),
+                    o.get("x").getAsInt(), o.get("z").getAsInt(), o.get("r").getAsInt());
+            md.places.add(mo);
+            if (KEEP.contains(mo.id())) md.monuments.add(mo);
         }
         return md;
     }
@@ -116,9 +119,10 @@ public final class MapData {
         MapData md = new MapData(grid, cell, half, sea, h, b, t, spawn);
         for (JsonElement e : meta.getAsJsonArray("locations")) {
             JsonObject o = e.getAsJsonObject();
-            if (!KEEP.contains(o.get("id").getAsString())) continue;
-            md.monuments.add(new Monument(o.get("id").getAsString(), o.get("name").getAsString(), o.get("type").getAsString(),
-                    o.get("x").getAsInt(), o.get("z").getAsInt(), o.get("r").getAsInt()));
+            Monument mo = new Monument(o.get("id").getAsString(), o.get("name").getAsString(), o.get("type").getAsString(),
+                    o.get("x").getAsInt(), o.get("z").getAsInt(), o.get("r").getAsInt());
+            md.places.add(mo);
+            if (KEEP.contains(mo.id())) md.monuments.add(mo);
         }
         return md;
     }
@@ -165,7 +169,7 @@ public final class MapData {
 
     public Monument find(String key) {
         String k = key.toLowerCase().replace(' ', '_');
-        for (Monument m : monuments) {
+        for (Monument m : places) {
             if (m.id().equals(k) || m.name().toLowerCase().replace(' ', '_').equals(k)) return m;
         }
         return null;

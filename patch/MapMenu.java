@@ -196,23 +196,48 @@ public final class MapMenu implements Listener {
         open(p);
     }
 
-    /** Player buildings as door markers on the picture (information only). */
+    /** Markers on the picture (information only): red dots for player bases (cupboards), gold dots for named places. */
     private void placeBuilds(Inventory inv) {
-        if (builds == null) return;
-        for (BuildTracker.Cell c : builds.top(60)) {
-            double u = c.centerX() / SPAN + 0.5, v = c.centerZ() / SPAN + 0.5;
-            double px = LEFT + u * S, py = TOP + v * S;
-            int col = (int) Math.round((px - 17) / 18.0), row = (int) Math.round((py - 27) / 18.0);
-            if (col < 0 || col > 8 || row < 0 || row > 5) continue;
-            int slot = row * 9 + col;
-            if (inv.getItem(slot) != null) continue;
-            ItemStack it = new ItemStack(Material.OAK_DOOR);
-            ItemMeta im = it.getItemMeta();
-            im.displayName(Component.text("Gebouw van " + c.owner, NamedTextColor.GOLD));
-            im.lore(List.of(Component.text(c.count + " blokken geplaatst", NamedTextColor.GRAY)));
-            it.setItemMeta(im);
-            inv.setItem(slot, it);
+        // player bases = cupboards (kept by the cupboard script in Skript variables)
+        org.bukkit.World mw = plugin.getMapWorld();
+        if (mw != null) {
+            Object ids = BlockGuard.sk("cb::ids::" + mw.getName().toLowerCase() + "::*");
+            if (ids instanceof Map<?, ?> m) {
+                for (Object idv : m.values()) {
+                    String id = String.valueOf(idv);
+                    Object x = BlockGuard.sk("cb::" + id + "::x"), z = BlockGuard.sk("cb::" + id + "::z");
+                    if (!(x instanceof Number) || !(z instanceof Number)) continue;
+                    String name = "unknown";
+                    try {
+                        String own = String.valueOf(BlockGuard.sk("cb::" + id + "::owner"));
+                        String nm = Bukkit.getOfflinePlayer(UUID.fromString(own)).getName();
+                        if (nm != null) name = nm;
+                    } catch (Exception ignored) { }
+                    mark(inv, ((Number) x).doubleValue(), ((Number) z).doubleValue(), Material.RED_DYE,
+                            Component.text("(Player Base) " + name, NamedTextColor.RED), null);
+                }
+            }
         }
+        // named places from meta.json
+        for (MapData.Monument p : md.places) {
+            mark(inv, p.x(), p.z(), p.type().equals("cave") ? Material.GRAY_DYE : Material.YELLOW_DYE,
+                    Component.text(p.name(), p.type().equals("cave") ? NamedTextColor.GRAY : NamedTextColor.GOLD), p.type());
+        }
+    }
+
+    private void mark(Inventory inv, double wx, double wz, Material mat, Component name, String lore) {
+        double u = wx / SPAN + 0.5, v = wz / SPAN + 0.5;
+        double px = LEFT + u * S, py = TOP + v * S;
+        int col = (int) Math.round((px - 17) / 18.0), row = (int) Math.round((py - 27) / 18.0);
+        if (col < 0 || col > 8 || row < 0 || row > 5) return;
+        int slot = row * 9 + col;
+        if (inv.getItem(slot) != null) return;
+        ItemStack it = new ItemStack(mat);
+        ItemMeta im = it.getItemMeta();
+        im.displayName(name);
+        if (lore != null) im.lore(List.of(Component.text(lore, NamedTextColor.GRAY)));
+        it.setItemMeta(im);
+        inv.setItem(slot, it);
     }
 
     @EventHandler
