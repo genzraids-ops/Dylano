@@ -667,22 +667,33 @@ public final class Gather implements Listener {
 
     // ------------------------------------------------------------------ saving
 
+    /** Snapshot on the calling thread (cheap list copies), string building + disk write off the main thread. */
     void save() {
         dirty = false;
-        List<String> out = new ArrayList<>();
+        List<Object[]> snap = new ArrayList<>();
         synchronized (all) {
-            for (Group g : all) {
+            for (Group g : all) snap.add(new Object[]{g.type, g.regrowAt, new ArrayList<>(g.pos), new ArrayList<>(g.data), new ArrayList<>(g.orig)});
+        }
+        Runnable job = () -> {
+            List<String> out = new ArrayList<>(snap.size());
+            for (Object[] e : snap) {
+                @SuppressWarnings("unchecked") List<int[]> pos = (List<int[]>) e[2];
+                @SuppressWarnings("unchecked") List<String> data = (List<String>) e[3];
+                @SuppressWarnings("unchecked") List<String> orig = (List<String>) e[4];
                 StringBuilder sb = new StringBuilder();
-                sb.append(g.type).append('|').append(g.regrowAt).append('|');
-                for (int i = 0; i < g.pos.size(); i++) {
-                    int[] p = g.pos.get(i);
+                sb.append(e[0]).append('|').append(e[1]).append('|');
+                for (int i = 0; i < pos.size(); i++) {
+                    int[] p = pos.get(i);
                     if (i > 0) sb.append('#');
-                    sb.append(p[0]).append(' ').append(p[1]).append(' ').append(p[2]).append(' ').append(g.data.get(i)).append(' ').append(g.orig.get(i));
+                    sb.append(p[0]).append(' ').append(p[1]).append(' ').append(p[2]).append(' ').append(data.get(i)).append(' ').append(orig.get(i));
                 }
                 out.add(sb.toString());
             }
-        }
-        try { Files.write(file.toPath(), out, StandardCharsets.UTF_8); } catch (Exception ex) { plugin.getLogger().warning("Could not save gather.txt: " + ex); }
+            synchronized (file) {
+                try { Files.write(file.toPath(), out, StandardCharsets.UTF_8); } catch (Exception ex) { plugin.getLogger().warning("Could not save gather.txt: " + ex); }
+            }
+        };
+        if (plugin.isEnabled()) Bukkit.getScheduler().runTaskAsynchronously(plugin, job); else job.run();
     }
 
     private void load() {
