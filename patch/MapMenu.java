@@ -42,7 +42,7 @@ public final class MapMenu implements Listener {
     /** Size of the picture in menu pixels, its left edge (container x) and top edge (container y). */
     static final double S = 264.0, LEFT = -44.0, TOP = -19.0;
     static final String DEFAULT_URL = "https:" + "/" + "/raw.githubusercontent.com/genzraids-ops/Dylano/main/patch/genzmap_pack.zip";
-    static final String PACK_HASH = "dd1477eb01b0fa5b5f1793b3cd51b3a5227b47df";
+    static final String PACK_HASH = "df08b87391ff375d2d5e2ce4eca19ae425b25a2d";
     private static final UUID PACK_ID = UUID.nameUUIDFromBytes("genzmap-pack".getBytes());
     static final Key FONT = Key.key("genzmap", "map");
 
@@ -198,6 +198,11 @@ public final class MapMenu implements Listener {
 
     /** Markers on the picture (information only): red dots for player bases (cupboards), gold dots for named places. */
     private void placeBuilds(Inventory inv) {
+        // monuments / builds from meta.json: red dots
+        for (MapData.Monument mo : md.places) {
+            if (!"monument".equals(mo.type())) continue;
+            mark(inv, mo.x(), mo.z(), Material.RED_DYE, Component.text(mo.name(), NamedTextColor.RED), null);
+        }
         // player bases = cupboards (kept by the cupboard script in Skript variables)
         org.bukkit.World mw = plugin.getMapWorld();
         if (mw != null) {
@@ -230,9 +235,10 @@ public final class MapMenu implements Listener {
         ItemStack it = new ItemStack(mat);
         ItemMeta im = it.getItemMeta();
         im.displayName(name);
-        if (mat == Material.YELLOW_DYE) {
-            try { im.setItemModel(new org.bukkit.NamespacedKey("genzmap", "player_dot")); } catch (Throwable ignored) { }
-        }
+        try {
+            if (mat == Material.YELLOW_DYE) im.setItemModel(new org.bukkit.NamespacedKey("genzmap", "player_dot"));
+            else if (mat == Material.RED_DYE) im.setItemModel(new org.bukkit.NamespacedKey("genzmap", "monument_dot"));
+        } catch (Throwable ignored) { }
         if (lore != null) im.lore(List.of(Component.text(lore, NamedTextColor.GRAY)));
         it.setItemMeta(im);
         inv.setItem(slot, it);
