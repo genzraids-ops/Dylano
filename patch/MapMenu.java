@@ -213,15 +213,10 @@ public final class MapMenu implements Listener {
                         String nm = Bukkit.getOfflinePlayer(UUID.fromString(own)).getName();
                         if (nm != null) name = nm;
                     } catch (Exception ignored) { }
-                    mark(inv, ((Number) x).doubleValue(), ((Number) z).doubleValue(), Material.RED_DYE,
-                            Component.text("(Player Base) " + name, NamedTextColor.RED), null);
+                    mark(inv, ((Number) x).doubleValue(), ((Number) z).doubleValue(), Material.YELLOW_DYE,
+                            Component.text("(Player Base) " + name, NamedTextColor.YELLOW), null);
                 }
             }
-        }
-        // named places from meta.json
-        for (MapData.Monument p : md.places) {
-            mark(inv, p.x(), p.z(), p.type().equals("cave") ? Material.GRAY_DYE : Material.YELLOW_DYE,
-                    Component.text(p.name(), p.type().equals("cave") ? NamedTextColor.GRAY : NamedTextColor.GOLD), p.type());
         }
     }
 
