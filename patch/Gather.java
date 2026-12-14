@@ -699,26 +699,48 @@ public final class Gather implements Listener {
     private void load() {
         World w = plugin.getMapWorld();
         if (w == null || !file.exists()) return;
-        try {
-            for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
-                String[] f = line.split(java.util.regex.Pattern.quote("|"), 3);
-                if (f.length < 3) continue;
-                Group g = new Group(f[0]);
-                g.regrowAt = Long.parseLong(f[1]);
-                for (String e : f[2].split("#")) {
-                    String[] t = e.split(" ");
-                    if (t.length < 5) continue;
-                    int x = Integer.parseInt(t[0]), y = Integer.parseInt(t[1]), z = Integer.parseInt(t[2]);
-                    g.pos.add(new int[]{x, y, z}); g.data.add(t[3]); g.orig.add(t[4]); g.keys.add(key(x, y, z));
+        // parse off the main thread, then finish setup in small batches on the main thread
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            final java.util.ArrayDeque<Group> parsed = new java.util.ArrayDeque<>();
+            try {
+                for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
+                    int p1 = line.indexOf('|');
+                    if (p1 < 0) continue;
+                    int p2 = line.indexOf('|', p1 + 1);
+                    if (p2 < 0) continue;
+                    Group g = new Group(line.substring(0, p1));
+                    g.regrowAt = Long.parseLong(line.substring(p1 + 1, p2));
+                    String rest = line.substring(p2 + 1);
+                    int i = 0, n = rest.length();
+                    while (i <= n) {
+                        int j = rest.indexOf('#', i);
+                        if (j < 0) j = n;
+                        String[] t = rest.substring(i, j).split(" ");
+                        i = j + 1;
+                        if (t.length < 5) continue;
+                        int x = Integer.parseInt(t[0]), y = Integer.parseInt(t[1]), z = Integer.parseInt(t[2]);
+                        g.pos.add(new int[]{x, y, z}); g.data.add(t[3]); g.orig.add(t[4]); g.keys.add(key(x, y, z));
+                    }
+                    if (g.pos.size() >= 2) parsed.add(g);
                 }
-                if (g.pos.size() < 2) continue;
-                finishSetup(g);
-                long ra = g.regrowAt;
-                if (ra == 0) activate(w, g); else g.regrowAt = ra;
-                synchronized (all) { all.add(g); }
+            } catch (Exception ex) {
+                plugin.getLogger().warning("Could not read gather.txt: " + ex);
             }
-        } catch (Exception ex) {
-            plugin.getLogger().warning("Could not read gather.txt: " + ex);
-        }
+            if (!plugin.isEnabled()) return;
+            Bukkit.getScheduler().runTask(plugin, new Runnable() {
+                public void run() {
+                    long end = System.nanoTime() + 20_000_000L;
+                    while (!parsed.isEmpty() && System.nanoTime() < end) {
+                        Group g = parsed.poll();
+                        try {
+                            finishSetup(g);
+                            if (g.regrowAt == 0) activate(w, g);
+                            synchronized (all) { all.add(g); }
+                        } catch (Exception ex) { plugin.getLogger().warning("gather group failed: " + ex); }
+                    }
+                    if (!parsed.isEmpty() && plugin.isEnabled()) Bukkit.getScheduler().runTaskLater(plugin, this, 1L);
+                }
+            });
+        });
     }
 }
