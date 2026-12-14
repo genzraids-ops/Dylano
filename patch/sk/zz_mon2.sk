@@ -1,0 +1,337 @@
+# zz_mon2.sk - Watchtower Outpost compound (needs zz_detail.sk, zz_detail2.sk, zz_mon.sk)
+# command: /dbuild3 outpost <x> <z> [<y>]   (extends /dbuild3 in zz_mon.sk via /dbuild4)
+
+function dBut(w: world, cx: number, y: number, cz: number, h: number):
+    set {_i} to 0 - {_h} + 4
+    while {_i} <= {_h} - 4:
+        dF({_w}, {_cx} + {_i}, {_y} + 1, {_cz} - {_h} - 1, {_cx} + {_i}, {_y} + 6, {_cz} - {_h} - 1, "stripped_spruce_log")
+        dF({_w}, {_cx} + {_i}, {_y} + 1, {_cz} + {_h} + 1, {_cx} + {_i}, {_y} + 6, {_cz} + {_h} + 1, "stripped_spruce_log")
+        dF({_w}, {_cx} - {_h} - 1, {_y} + 1, {_cz} + {_i}, {_cx} - {_h} - 1, {_y} + 6, {_cz} + {_i}, "stripped_spruce_log")
+        dF({_w}, {_cx} + {_h} + 1, {_y} + 1, {_cz} + {_i}, {_cx} + {_h} + 1, {_y} + 6, {_cz} + {_i}, "stripped_spruce_log")
+        dF({_w}, {_cx} + {_i}, {_y} + 7, {_cz} - {_h} - 1, {_cx} + {_i}, {_y} + 7, {_cz} - {_h} - 1, "lantern[hanging=false]")
+        dF({_w}, {_cx} + {_i}, {_y} + 7, {_cz} + {_h} + 1, {_cx} + {_i}, {_y} + 7, {_cz} + {_h} + 1, "lantern[hanging=false]")
+        add 8 to {_i}
+
+function dPost(w: world, px: number, y: number, pz: number):
+    dF({_w}, {_px} - 3, {_y} + 1, {_pz} - 3, {_px} + 3, {_y} + 13, {_pz} + 3, "air")
+    dF({_w}, {_px} - 3, {_y} - 3, {_pz} - 3, {_px} + 3, {_y}, {_pz} + 3, "cobblestone|mossy_cobblestone|stone_bricks|andesite")
+    dF({_w}, {_px} - 2, {_y} + 1, {_pz} - 2, {_px} - 2, {_y} + 9, {_pz} - 2, "spruce_log")
+    dF({_w}, {_px} + 2, {_y} + 1, {_pz} - 2, {_px} + 2, {_y} + 9, {_pz} - 2, "spruce_log")
+    dF({_w}, {_px} - 2, {_y} + 1, {_pz} + 2, {_px} - 2, {_y} + 9, {_pz} + 2, "spruce_log")
+    dF({_w}, {_px} + 2, {_y} + 1, {_pz} + 2, {_px} + 2, {_y} + 9, {_pz} + 2, "spruce_log")
+    dF({_w}, {_px} - 2, {_y} + 4, {_pz} - 2, {_px} + 2, {_y} + 4, {_pz} + 2, "spruce_planks|dark_oak_planks")
+    dF({_w}, {_px} - 2, {_y} + 8, {_pz} - 2, {_px} + 2, {_y} + 8, {_pz} + 2, "dark_oak_planks|spruce_planks")
+    dWalls({_w}, {_px} - 2, {_y} + 9, {_pz} - 2, {_px} + 2, {_y} + 9, {_pz} + 2, "spruce_fence")
+    dF({_w}, {_px} - 2, {_y} + 5, {_pz} - 2, {_px} + 2, {_y} + 7, {_pz} - 2, "spruce_planks|iron_bars|spruce_planks")
+    dF({_w}, {_px} - 2, {_y} + 5, {_pz} + 2, {_px} + 2, {_y} + 7, {_pz} + 2, "spruce_planks|iron_bars|spruce_planks")
+    dF({_w}, {_px} - 2, {_y} + 5, {_pz} - 2, {_px} - 2, {_y} + 7, {_pz} + 2, "spruce_planks|iron_bars|spruce_planks")
+    dF({_w}, {_px} + 2, {_y} + 5, {_pz} - 2, {_px} + 2, {_y} + 7, {_pz} + 2, "spruce_planks|iron_bars|spruce_planks")
+    dF({_w}, {_px} - 1, {_y} + 1, {_pz} - 1, {_px} + 1, {_y} + 8, {_pz} + 1, "air")
+    dF({_w}, {_px}, {_y} + 1, {_pz} - 1, {_px}, {_y} + 8, {_pz} - 1, "ladder[facing=south]")
+    dF({_w}, {_px} - 2, {_y} + 5, {_pz}, {_px} - 2, {_y} + 5, {_pz}, "spruce_door[facing=west,half=lower]")
+    dF({_w}, {_px}, {_y} + 4, {_pz} - 1, {_px}, {_y} + 4, {_pz} - 1, "air")
+    dRoofPyr({_w}, {_px}, {_y} + 10, {_pz}, 3, "spruce_stairs", "spruce_planks")
+    dF({_w}, {_px}, {_y} + 12, {_pz}, {_px}, {_y} + 12, {_pz}, "lantern[hanging=false]")
+    dF({_w}, {_px} - 1, {_y} + 9, {_pz} - 1, {_px} - 1, {_y} + 9, {_pz} - 1, "lantern[hanging=false]")
+    dF({_w}, {_px} + 1, {_y} + 1, {_pz} + 1, {_px} + 1, {_y} + 1, {_pz} + 1, "barrel[facing=up]")
+
+function dGate(w: world, cx: number, y: number, cz: number, h: number):
+    set {_gz} to {_cz} + {_h}
+    dF({_w}, {_cx} - 3, {_y} + 1, {_gz}, {_cx} + 3, {_y} + 7, {_gz}, "air")
+    dF({_w}, {_cx} - 7, {_y} + 1, {_gz} - 2, {_cx} - 4, {_y} + 10, {_gz} + 2, "stone_bricks|mossy_stone_bricks|cobblestone|stone_bricks|andesite|cracked_stone_bricks")
+    dF({_w}, {_cx} + 4, {_y} + 1, {_gz} - 2, {_cx} + 7, {_y} + 10, {_gz} + 2, "stone_bricks|mossy_stone_bricks|cobblestone|stone_bricks|andesite|cracked_stone_bricks")
+    dF({_w}, {_cx} - 3, {_y} + 1, {_gz} - 2, {_cx} + 3, {_y} + 8, {_gz} + 2, "air")
+    dF({_w}, {_cx} - 7, {_y} + 8, {_gz} - 2, {_cx} + 7, {_y} + 9, {_gz} + 2, "dark_oak_planks|spruce_planks|stripped_dark_oak_log")
+    dF({_w}, {_cx} - 8, {_y} + 10, {_gz} - 3, {_cx} + 8, {_y} + 10, {_gz} + 3, "dark_oak_slab[type=bottom]")
+    dF({_w}, {_cx} - 7, {_y} + 11, {_gz} - 2, {_cx} - 4, {_y} + 11, {_gz} + 2, "stone_brick_wall")
+    dF({_w}, {_cx} + 4, {_y} + 11, {_gz} - 2, {_cx} + 7, {_y} + 11, {_gz} + 2, "stone_brick_wall")
+    dF({_w}, {_cx} - 3, {_y} + 7, {_gz}, {_cx} + 3, {_y} + 7, {_gz}, "iron_bars")
+    dF({_w}, {_cx} - 2, {_y} + 6, {_gz}, {_cx} + 2, {_y} + 6, {_gz}, "iron_bars|air|iron_bars")
+    dF({_w}, {_cx} - 3, {_y} + 5, {_gz}, {_cx} + 3, {_y} + 5, {_gz}, "iron_bars|air|air|iron_bars")
+    dF({_w}, {_cx} - 3, {_y} + 6, {_gz} + 2, {_cx} - 3, {_y} + 6, {_gz} + 2, "lantern[hanging=true]")
+    dF({_w}, {_cx} + 3, {_y} + 6, {_gz} + 2, {_cx} + 3, {_y} + 6, {_gz} + 2, "lantern[hanging=true]")
+    dF({_w}, {_cx} - 6, {_y} + 4, {_gz} + 3, {_cx} - 6, {_y} + 4, {_gz} + 3, "red_wall_banner[facing=south]")
+    dF({_w}, {_cx} + 6, {_y} + 4, {_gz} + 3, {_cx} + 6, {_y} + 4, {_gz} + 3, "red_wall_banner[facing=south]")
+    dF({_w}, {_cx} - 6, {_y} + 2, {_gz} - 1, {_cx} - 6, {_y} + 2, {_gz} - 1, "air")
+    dF({_w}, {_cx} - 5, {_y} + 1, {_gz} + 3, {_cx} - 5, {_y} + 1, {_gz} + 3, "barrel[facing=up]")
+    dF({_w}, {_cx} + 5, {_y} + 1, {_gz} + 3, {_cx} + 5, {_y} + 1, {_gz} + 3, "hay_block[axis=y]")
+
+function dHall(w: world, x1: number, z1: number, x2: number, z2: number, y: number, v: integer):
+    set {_wl} to "spruce_planks|dark_oak_planks|spruce_planks|oak_planks"
+    set {_st} to "dark_oak_stairs"
+    set {_sl} to "dark_oak_slab"
+    if {_v} is 2:
+        set {_wl} to "stone_bricks|mossy_stone_bricks|stone_bricks|cracked_stone_bricks|andesite"
+        set {_st} to "stone_brick_stairs"
+        set {_sl} to "stone_brick_slab"
+    dF({_w}, {_x1} - 2, {_y} + 1, {_z1} - 2, {_x2} + 2, {_y} + 10, {_z2} + 3, "air")
+    dF({_w}, {_x1} - 1, {_y} - 2, {_z1} - 1, {_x2} + 1, {_y}, {_z2} + 1, "cobblestone|mossy_cobblestone|stone_bricks|andesite")
+    dF({_w}, {_x1}, {_y}, {_z1}, {_x2}, {_y}, {_z2}, "spruce_planks|oak_planks|dark_oak_planks")
+    dWalls({_w}, {_x1}, {_y} + 1, {_z1}, {_x2}, {_y} + 4, {_z2}, {_wl})
+    dWalls({_w}, {_x1}, {_y} + 1, {_z1}, {_x2}, {_y} + 1, {_z2}, "cobblestone|mossy_cobblestone|stone_bricks")
+    dF({_w}, {_x1}, {_y} + 1, {_z1}, {_x1}, {_y} + 4, {_z1}, "stripped_dark_oak_log")
+    dF({_w}, {_x2}, {_y} + 1, {_z1}, {_x2}, {_y} + 4, {_z1}, "stripped_dark_oak_log")
+    dF({_w}, {_x1}, {_y} + 1, {_z2}, {_x1}, {_y} + 4, {_z2}, "stripped_dark_oak_log")
+    dF({_w}, {_x2}, {_y} + 1, {_z2}, {_x2}, {_y} + 4, {_z2}, "stripped_dark_oak_log")
+    dWalls({_w}, {_x1}, {_y} + 4, {_z1}, {_x2}, {_y} + 4, {_z2}, "stripped_dark_oak_log")
+    set {_p} to {_x1} + 4
+    while {_p} < {_x2}:
+        dF({_w}, {_p}, {_y} + 1, {_z1}, {_p}, {_y} + 4, {_z1}, "stripped_dark_oak_log")
+        dF({_w}, {_p}, {_y} + 1, {_z2}, {_p}, {_y} + 4, {_z2}, "stripped_dark_oak_log")
+        dF({_w}, {_p} - 2, {_y} + 2, {_z1}, {_p} - 2, {_y} + 3, {_z1}, "glass_pane")
+        dF({_w}, {_p} - 2, {_y} + 2, {_z2}, {_p} - 2, {_y} + 3, {_z2}, "glass_pane")
+        dF({_w}, {_p} - 3, {_y} + 2, {_z2} + 1, {_p} - 3, {_y} + 3, {_z2} + 1, "spruce_trapdoor[facing=south,open=true,half=bottom]")
+        dF({_w}, {_p} - 1, {_y} + 2, {_z2} + 1, {_p} - 1, {_y} + 3, {_z2} + 1, "spruce_trapdoor[facing=south,open=true,half=bottom]")
+        add 4 to {_p}
+    dF({_w}, {_x1} + 1, {_y} + 1, {_z1} + 1, {_x2} - 1, {_y} + 4, {_z2} - 1, "air")
+    set {_mx} to floor(({_x1} + {_x2}) / 2)
+    dF({_w}, {_mx}, {_y} + 1, {_z2}, {_mx}, {_y} + 2, {_z2}, "air")
+    dF({_w}, {_mx}, {_y} + 1, {_z2}, {_mx}, {_y} + 1, {_z2}, "spruce_door[facing=south,half=lower]")
+    dF({_w}, {_mx}, {_y} + 2, {_z2}, {_mx}, {_y} + 2, {_z2}, "spruce_door[facing=south,half=upper]")
+    dF({_w}, {_mx} - 1, {_y}, {_z2} + 1, {_mx} + 1, {_y}, {_z2} + 2, "spruce_planks|oak_planks")
+    dF({_w}, {_mx} - 1, {_y} + 1, {_z2} + 1, {_mx} - 1, {_y} + 1, {_z2} + 1, "barrel[facing=up]")
+    dF({_w}, {_mx} + 1, {_y} + 1, {_z2} + 1, {_mx} + 1, {_y} + 2, {_z2} + 1, "hay_block[axis=y]")
+    dGable({_w}, {_x1}, {_z1}, {_x2}, {_z2}, {_y} + 5, {_st}, {_sl})
+    dF({_w}, {_x2} - 1, {_y} + 1, {_z1} + 1, {_x2} - 1, {_y} + 9, {_z1} + 1, "stone_bricks|bricks|cobblestone")
+    dF({_w}, {_x2} - 1, {_y} + 10, {_z1} + 1, {_x2} - 1, {_y} + 10, {_z1} + 1, "campfire[lit=true,signal_fire=false]")
+    dF({_w}, {_x2} - 1, {_y} + 1, {_z1} + 2, {_x2} - 1, {_y} + 1, {_z1} + 2, "furnace[facing=south,lit=false]")
+    dF({_w}, {_mx}, {_y} + 4, {_z1} + 3, {_mx}, {_y} + 4, {_z1} + 3, "air")
+    dF({_w}, {_mx} - 2, {_y} + 4, {_z1} + 3, {_mx} - 2, {_y} + 4, {_z1} + 3, "chain")
+    dF({_w}, {_mx} + 2, {_y} + 4, {_z1} + 3, {_mx} + 2, {_y} + 4, {_z1} + 3, "chain")
+    dF({_w}, {_mx} - 2, {_y} + 3, {_z1} + 3, {_mx} - 2, {_y} + 3, {_z1} + 3, "lantern[hanging=true]")
+    dF({_w}, {_mx} + 2, {_y} + 3, {_z1} + 3, {_mx} + 2, {_y} + 3, {_z1} + 3, "lantern[hanging=true]")
+    if {_v} is 1:
+        set {_k} to 0
+        while {_k} < 3:
+            set {_bz} to {_z1} + 1 + {_k} * 2
+            dF({_w}, {_x1} + 1, {_y} + 1, {_bz}, {_x1} + 1, {_y} + 1, {_bz}, "red_bed[facing=east,part=foot]")
+            dF({_w}, {_x1} + 2, {_y} + 1, {_bz}, {_x1} + 2, {_y} + 1, {_bz}, "red_bed[facing=east,part=head]")
+            dF({_w}, {_x1} + 3, {_y} + 1, {_bz}, {_x1} + 3, {_y} + 1, {_bz}, "barrel[facing=up]|chest[facing=west]")
+            add 1 to {_k}
+        dF({_w}, {_x2} - 3, {_y} + 1, {_z1} + 1, {_x2} - 3, {_y} + 1, {_z2} - 1, "spruce_fence|spruce_fence|spruce_fence")
+        dF({_w}, {_x2} - 3, {_y} + 2, {_z1} + 2, {_x2} - 3, {_y} + 2, {_z2} - 2, "spruce_pressure_plate")
+    else:
+        dF({_w}, {_x1} + 2, {_y} + 1, {_z1} + 1, {_x2} - 3, {_y} + 1, {_z1} + 1, "barrel[facing=south]|smoker[facing=south]|crafting_table|chest[facing=south]|barrel[facing=south]|furnace[facing=south]")
+        dF({_w}, {_x1} + 3, {_y} + 1, {_z1} + 3, {_x2} - 4, {_y} + 1, {_z1} + 3, "spruce_fence")
+        dF({_w}, {_x1} + 3, {_y} + 2, {_z1} + 3, {_x2} - 4, {_y} + 2, {_z1} + 3, "spruce_pressure_plate")
+        dF({_w}, {_x1} + 3, {_y} + 1, {_z1} + 5, {_x2} - 4, {_y} + 1, {_z1} + 5, "spruce_stairs[facing=north,half=bottom]")
+
+function dBunker(w: world, bx: number, y: number, bz: number):
+    dF({_w}, {_bx} - 8, {_y} - 9, {_bz} - 10, {_bx} + 8, {_y} + 6, {_bz} + 15, "air")
+    dF({_w}, {_bx} - 8, {_y} - 9, {_bz} - 10, {_bx} + 8, {_y} - 1, {_bz} + 9, "stone")
+    dF({_w}, {_bx} - 5, {_y} - 7, {_bz} - 8, {_bx} + 5, {_y} - 2, {_bz} + 7, "air")
+    dF({_w}, {_bx} - 6, {_y} - 8, {_bz} - 9, {_bx} + 6, {_y} - 8, {_bz} + 8, "polished_andesite|stone_bricks|stone")
+    dF({_w}, {_bx} - 5, {_y} - 7, {_bz} - 8, {_bx} + 5, {_y} - 7, {_bz} + 7, "smooth_stone|polished_andesite|stone")
+    dWalls({_w}, {_bx} - 6, {_y} - 7, {_bz} - 9, {_bx} + 6, {_y} - 1, {_bz} + 8, "gray_concrete|stone_bricks|polished_andesite|gray_concrete|andesite")
+    dF({_w}, {_bx} - 5, {_y} - 7, {_bz} - 8, {_bx} + 5, {_y} - 2, {_bz} + 7, "air")
+    dF({_w}, {_bx} - 5, {_y} - 6, {_bz} - 8, {_bx} + 5, {_y} - 1, {_bz} + 7, "air")
+    dF({_w}, {_bx} - 6, {_y} - 1, {_bz} - 9, {_bx} + 6, {_y} - 1, {_bz} + 8, "stone_bricks|polished_andesite|gray_concrete")
+    dF({_w}, {_bx} - 5, {_y} - 7, {_bz} - 8, {_bx} + 5, {_y} - 7, {_bz} + 7, "smooth_stone|polished_andesite|stone")
+    dF({_w}, {_bx} - 5, {_y} - 6, {_bz} - 8, {_bx} + 5, {_y} - 2, {_bz} + 7, "air")
+    dF({_w}, {_bx} - 6, {_y} + 0, {_bz} - 9, {_bx} + 6, {_y} + 0, {_bz} + 8, "stone_bricks|polished_andesite|gray_concrete")
+    set {_k} to 0
+    while {_k} < 4:
+        dF({_w}, {_bx} - 8 + {_k} * 2, {_y} + 1 + {_k}, {_bz} - 10 + {_k}, {_bx} + 8 - {_k} * 2, {_y} + 1 + {_k}, {_bz} + 9 - {_k}, "grass_block|dirt|coarse_dirt|grass_block|mossy_cobblestone|podzol")
+        add 1 to {_k}
+    dF({_w}, {_bx} - 1, {_y} + 5, {_bz} - 1, {_bx} + 1, {_y} + 5, {_bz} + 2, "grass_block|coarse_dirt")
+    # internal wall with doorway, dividing the room
+    dF({_w}, {_bx} - 5, {_y} - 6, {_bz} - 1, {_bx} + 5, {_y} - 2, {_bz} - 1, "stone_bricks|gray_concrete|polished_andesite")
+    dF({_w}, {_bx}, {_y} - 6, {_bz} - 1, {_bx}, {_y} - 5, {_bz} - 1, "air")
+    dF({_w}, {_bx} - 1, {_y} - 6, {_bz} - 1, {_bx} - 1, {_y} - 4, {_bz} - 1, "air")
+    # stairs descending from the south (z) with side walls
+    set {_i} to 0
+    while {_i} <= 6:
+        dF({_w}, {_bx} - 1, {_y} - {_i}, {_bz} + 15 - {_i}, {_bx} + 1, {_y} - {_i}, {_bz} + 15 - {_i}, "stone_brick_stairs[facing=south,half=bottom]")
+        dF({_w}, {_bx} - 1, {_y} - {_i} + 1, {_bz} + 15 - {_i}, {_bx} + 1, {_y} + 3, {_bz} + 15 - {_i}, "air")
+        dF({_w}, {_bx} - 2, {_y} - {_i} - 1, {_bz} + 15 - {_i}, {_bx} - 2, {_y} + 1, {_bz} + 15 - {_i}, "stone_bricks|mossy_stone_bricks|cobblestone")
+        dF({_w}, {_bx} + 2, {_y} - {_i} - 1, {_bz} + 15 - {_i}, {_bx} + 2, {_y} + 1, {_bz} + 15 - {_i}, "stone_bricks|mossy_stone_bricks|cobblestone")
+        add 1 to {_i}
+    dF({_w}, {_bx}, {_y} - 6, {_bz} + 8, {_bx}, {_y} - 6, {_bz} + 8, "iron_door[facing=north,half=lower]")
+    dF({_w}, {_bx}, {_y} - 5, {_bz} + 8, {_bx}, {_y} - 5, {_bz} + 8, "iron_door[facing=north,half=upper]")
+    dF({_w}, {_bx} - 1, {_y} - 6, {_bz} + 8, {_bx} + 1, {_y} - 6, {_bz} + 8, "iron_door[facing=north,half=lower]")
+    dF({_w}, {_bx} - 1, {_y} - 5, {_bz} + 8, {_bx} + 1, {_y} - 5, {_bz} + 8, "iron_door[facing=north,half=upper]")
+    dF({_w}, {_bx} - 2, {_y} + 2, {_bz} + 15, {_bx} + 2, {_y} + 2, {_bz} + 15, "stone_brick_slab[type=bottom]")
+    dF({_w}, {_bx} - 2, {_y} + 3, {_bz} + 15, {_bx} - 2, {_y} + 3, {_bz} + 15, "lantern[hanging=false]")
+    dF({_w}, {_bx} + 2, {_y} + 3, {_bz} + 15, {_bx} + 2, {_y} + 3, {_bz} + 15, "lantern[hanging=false]")
+    # vents on the mound
+    dF({_w}, {_bx} - 5, {_y} + 3, {_bz} - 4, {_bx} - 5, {_y} + 6, {_bz} - 4, "polished_andesite")
+    dF({_w}, {_bx} - 5, {_y} + 7, {_bz} - 4, {_bx} - 5, {_y} + 7, {_bz} - 4, "iron_bars")
+    dF({_w}, {_bx} + 5, {_y} + 2, {_bz} - 4, {_bx} + 5, {_y} + 5, {_bz} - 4, "polished_andesite")
+    dF({_w}, {_bx} + 5, {_y} + 6, {_bz} - 4, {_bx} + 5, {_y} + 6, {_bz} - 4, "iron_bars")
+    # interior: lamps, bunks, crates, maps
+    dF({_w}, {_bx} - 4, {_y} - 6, {_bz} + 3, {_bx} - 4, {_y} - 6, {_bz} + 6, "barrel[facing=up]|chest[facing=east]|barrel[facing=up]")
+    dF({_w}, {_bx} + 4, {_y} - 6, {_bz} + 3, {_bx} + 4, {_y} - 6, {_bz} + 6, "chest[facing=west]|barrel[facing=up]|chest[facing=west]")
+    dF({_w}, {_bx} - 4, {_y} - 6, {_bz} - 7, {_bx} - 4, {_y} - 6, {_bz} - 3, "red_bed[facing=south,part=foot]")
+    dF({_w}, {_bx} - 4, {_y} - 6, {_bz} - 6, {_bx} - 4, {_y} - 6, {_bz} - 6, "red_bed[facing=south,part=head]")
+    dF({_w}, {_bx} + 4, {_y} - 6, {_bz} - 7, {_bx} + 4, {_y} - 6, {_bz} - 7, "red_bed[facing=south,part=foot]")
+    dF({_w}, {_bx} + 4, {_y} - 6, {_bz} - 6, {_bx} + 4, {_y} - 6, {_bz} - 6, "red_bed[facing=south,part=head]")
+    dF({_w}, {_bx}, {_y} - 6, {_bz} - 6, {_bx}, {_y} - 6, {_bz} - 4, "spruce_fence")
+    dF({_w}, {_bx}, {_y} - 5, {_bz} - 6, {_bx}, {_y} - 5, {_bz} - 4, "spruce_pressure_plate")
+    dF({_w}, {_bx} - 3, {_y} - 2, {_bz} + 2, {_bx} + 3, {_y} - 2, {_bz} + 2, "lantern[hanging=true]|air|air")
+    dF({_w}, {_bx} - 3, {_y} - 2, {_bz} - 5, {_bx} + 3, {_y} - 2, {_bz} - 5, "lantern[hanging=true]|air|air")
+    dF({_w}, {_bx} - 3, {_y} - 6, {_bz} + 7, {_bx} - 3, {_y} - 6, {_bz} + 7, "cauldron")
+    dF({_w}, {_bx} + 3, {_y} - 6, {_bz} + 7, {_bx} + 3, {_y} - 6, {_bz} + 7, "anvil[facing=east]")
+
+function dMast(w: world, mx: number, y: number, mz: number):
+    dF({_w}, {_mx} - 4, {_y} + 1, {_mz} - 4, {_mx} + 4, {_y} + 40, {_mz} + 4, "air")
+    dF({_w}, {_mx} - 4, {_y} - 3, {_mz} - 4, {_mx} + 4, {_y}, {_mz} + 4, "cobblestone|stone|mossy_cobblestone|andesite")
+    dF({_w}, {_mx} - 3, {_y} + 1, {_mz} - 3, {_mx} + 3, {_y} + 4, {_mz} + 3, "stone_bricks|gray_concrete|polished_andesite|stone_bricks")
+    dF({_w}, {_mx} - 2, {_y} + 1, {_mz} - 2, {_mx} + 2, {_y} + 3, {_mz} + 2, "air")
+    dF({_w}, {_mx} - 3, {_y} + 5, {_mz} - 3, {_mx} + 3, {_y} + 5, {_mz} + 3, "stone_brick_slab[type=bottom]")
+    dF({_w}, {_mx}, {_y} + 1, {_mz} + 3, {_mx}, {_y} + 2, {_mz} + 3, "air")
+    dF({_w}, {_mx}, {_y} + 1, {_mz} + 3, {_mx}, {_y} + 1, {_mz} + 3, "iron_door[facing=south,half=lower]")
+    dF({_w}, {_mx}, {_y} + 2, {_mz} + 3, {_mx}, {_y} + 2, {_mz} + 3, "iron_door[facing=south,half=upper]")
+    dF({_w}, {_mx} - 2, {_y} + 2, {_mz} - 3, {_mx} + 2, {_y} + 2, {_mz} - 3, "iron_bars|polished_andesite|iron_bars")
+    dF({_w}, {_mx} - 2, {_y} + 1, {_mz} - 2, {_mx} + 2, {_y} + 1, {_mz} - 2, "crafting_table|chest[facing=south]|barrel[facing=south]|furnace[facing=south]|lectern[facing=south]")
+    dF({_w}, {_mx}, {_y} + 3, {_mz}, {_mx}, {_y} + 3, {_mz}, "lantern[hanging=true]")
+    set {_h} to 6
+    while {_h} <= 38:
+        dF({_w}, {_mx} - 2, {_y} + {_h}, {_mz} - 2, {_mx} - 2, {_y} + {_h}, {_mz} - 2, "iron_bars")
+        dF({_w}, {_mx} + 2, {_y} + {_h}, {_mz} - 2, {_mx} + 2, {_y} + {_h}, {_mz} - 2, "iron_bars")
+        dF({_w}, {_mx} - 2, {_y} + {_h}, {_mz} + 2, {_mx} - 2, {_y} + {_h}, {_mz} + 2, "iron_bars")
+        dF({_w}, {_mx} + 2, {_y} + {_h}, {_mz} + 2, {_mx} + 2, {_y} + {_h}, {_mz} + 2, "iron_bars")
+        add 1 to {_h}
+    set {_h} to 8
+    while {_h} <= 36:
+        dWalls({_w}, {_mx} - 2, {_y} + {_h}, {_mz} - 2, {_mx} + 2, {_y} + {_h}, {_mz} + 2, "iron_bars")
+        dF({_w}, {_mx}, {_y} + {_h}, {_mz} - 2, {_mx}, {_y} + {_h}, {_mz} + 2, "iron_bars")
+        add 7 to {_h}
+    dF({_w}, {_mx} - 2, {_y} + 20, {_mz} - 2, {_mx} + 2, {_y} + 20, {_mz} + 2, "dark_oak_planks|spruce_planks")
+    dWalls({_w}, {_mx} - 3, {_y} + 21, {_mz} - 3, {_mx} + 3, {_y} + 21, {_mz} + 3, "spruce_fence")
+    dF({_w}, {_mx} - 3, {_y} + 20, {_mz} - 3, {_mx} + 3, {_y} + 20, {_mz} + 3, "dark_oak_planks|spruce_planks")
+    dF({_w}, {_mx} - 1, {_y} + 6, {_mz} - 1, {_mx} - 1, {_y} + 20, {_mz} - 1, "ladder[facing=south]")
+    dF({_w}, {_mx} - 1, {_y} + 20, {_mz} - 1, {_mx} - 1, {_y} + 20, {_mz} - 1, "air")
+    dF({_w}, {_mx} - 1, {_y} + 39, {_mz} - 1, {_mx} + 1, {_y} + 39, {_mz} + 1, "light_gray_concrete|iron_block|light_gray_concrete")
+    dF({_w}, {_mx}, {_y} + 40, {_mz}, {_mx}, {_y} + 42, {_mz}, "lightning_rod")
+    dF({_w}, {_mx}, {_y} + 38, {_mz}, {_mx}, {_y} + 38, {_mz}, "redstone_lamp")
+    dF({_w}, {_mx} + 3, {_y} + 25, {_mz}, {_mx} + 3, {_y} + 27, {_mz}, "light_gray_concrete")
+    dF({_w}, {_mx} + 4, {_y} + 24, {_mz} - 1, {_mx} + 4, {_y} + 28, {_mz} + 1, "light_gray_concrete|white_concrete|light_gray_concrete")
+    dF({_w}, {_mx} + 5, {_y} + 25, {_mz}, {_mx} + 5, {_y} + 27, {_mz}, "iron_bars")
+
+function dTent(w: world, tx: number, y: number, tz: number, c: text):
+    dF({_w}, {_tx} - 3, {_y} + 1, {_tz} - 1, {_tx} + 3, {_y} + 5, {_tz} + 7, "air")
+    dF({_w}, {_tx} - 2, {_y} + 1, {_tz}, {_tx} - 2, {_y} + 1, {_tz} + 6, {_c})
+    dF({_w}, {_tx} + 2, {_y} + 1, {_tz}, {_tx} + 2, {_y} + 1, {_tz} + 6, {_c})
+    dF({_w}, {_tx} - 1, {_y} + 2, {_tz}, {_tx} - 1, {_y} + 2, {_tz} + 6, {_c})
+    dF({_w}, {_tx} + 1, {_y} + 2, {_tz}, {_tx} + 1, {_y} + 2, {_tz} + 6, {_c})
+    dF({_w}, {_tx}, {_y} + 3, {_tz}, {_tx}, {_y} + 3, {_tz} + 6, {_c})
+    dF({_w}, {_tx}, {_y} + 1, {_tz}, {_tx}, {_y} + 2, {_tz}, "oak_fence")
+    dF({_w}, {_tx}, {_y} + 1, {_tz} + 6, {_tx}, {_y} + 2, {_tz} + 6, "oak_fence")
+    dF({_w}, {_tx}, {_y} + 1, {_tz} + 2, {_tx}, {_y} + 1, {_tz} + 2, "red_bed[facing=south,part=foot]")
+    dF({_w}, {_tx}, {_y} + 1, {_tz} + 3, {_tx}, {_y} + 1, {_tz} + 3, "red_bed[facing=south,part=head]")
+    dF({_w}, {_tx} + 1, {_y} + 1, {_tz} + 5, {_tx} + 1, {_y} + 1, {_tz} + 5, "barrel[facing=up]|chest[facing=west]")
+    dF({_w}, {_tx}, {_y} + 2, {_tz} + 4, {_tx}, {_y} + 2, {_tz} + 4, "lantern[hanging=true]")
+
+function dBoulder(w: world, bx: number, bz: number, r: number):
+    set {_g} to dGY({_w}, {_bx}, {_bz})
+    set {_a} to 0 - {_r}
+    while {_a} <= {_r}:
+        set {_b} to 0 - 1
+        while {_b} <= {_r}:
+            set {_c} to 0 - {_r}
+            while {_c} <= {_r}:
+                if {_a} * {_a} + {_b} * {_b} * 2 + {_c} * {_c} <= {_r} * {_r} + 1:
+                    dF({_w}, {_bx} + {_a}, {_g} + {_b}, {_bz} + {_c}, {_bx} + {_a}, {_g} + {_b}, {_bz} + {_c}, "stone|andesite|mossy_cobblestone|cobblestone|stone|diorite|mossy_stone_bricks")
+                add 1 to {_c}
+            add 1 to {_b}
+        add 1 to {_a}
+
+function dPodium(w: world, cx: number, y: number, cz: number):
+    dF({_w}, {_cx} - 11, {_y} + 1, {_cz} - 11, {_cx} + 11, {_y} + 1, {_cz} + 11, "stone_bricks|cobblestone|mossy_stone_bricks|andesite|cracked_stone_bricks")
+    dF({_w}, {_cx} - 9, {_y} + 2, {_cz} - 9, {_cx} + 9, {_y} + 2, {_cz} + 9, "stone_bricks|polished_andesite|mossy_stone_bricks|stone_bricks|cracked_stone_bricks")
+    dF({_w}, {_cx} - 2, {_y} + 1, {_cz} + 12, {_cx} + 2, {_y} + 1, {_cz} + 12, "stone_brick_stairs[facing=north,half=bottom]")
+    dF({_w}, {_cx} - 2, {_y} + 1, {_cz} - 12, {_cx} + 2, {_y} + 1, {_cz} - 12, "stone_brick_stairs[facing=south,half=bottom]")
+    dF({_w}, {_cx} - 12, {_y} + 1, {_cz} - 2, {_cx} - 12, {_y} + 1, {_cz} + 2, "stone_brick_stairs[facing=east,half=bottom]")
+    dF({_w}, {_cx} + 12, {_y} + 1, {_cz} - 2, {_cx} + 12, {_y} + 1, {_cz} + 2, "stone_brick_stairs[facing=west,half=bottom]")
+    dF({_w}, {_cx} - 2, {_y} + 2, {_cz} + 10, {_cx} + 2, {_y} + 2, {_cz} + 10, "stone_brick_stairs[facing=north,half=bottom]")
+    dF({_w}, {_cx} - 2, {_y} + 2, {_cz} - 10, {_cx} + 2, {_y} + 2, {_cz} - 10, "stone_brick_stairs[facing=south,half=bottom]")
+    dF({_w}, {_cx} - 10, {_y} + 2, {_cz} - 2, {_cx} - 10, {_y} + 2, {_cz} + 2, "stone_brick_stairs[facing=east,half=bottom]")
+    dF({_w}, {_cx} + 10, {_y} + 2, {_cz} - 2, {_cx} + 10, {_y} + 2, {_cz} + 2, "stone_brick_stairs[facing=west,half=bottom]")
+    dF({_w}, {_cx} - 11, {_y} + 2, {_cz} - 11, {_cx} - 11, {_y} + 3, {_cz} - 11, "stone_brick_wall")
+    dF({_w}, {_cx} + 11, {_y} + 2, {_cz} - 11, {_cx} + 11, {_y} + 3, {_cz} - 11, "stone_brick_wall")
+    dF({_w}, {_cx} - 11, {_y} + 2, {_cz} + 11, {_cx} - 11, {_y} + 3, {_cz} + 11, "stone_brick_wall")
+    dF({_w}, {_cx} + 11, {_y} + 2, {_cz} + 11, {_cx} + 11, {_y} + 3, {_cz} + 11, "stone_brick_wall")
+    dF({_w}, {_cx} - 11, {_y} + 4, {_cz} - 11, {_cx} - 11, {_y} + 4, {_cz} - 11, "campfire[lit=true]")
+    dF({_w}, {_cx} + 11, {_y} + 4, {_cz} - 11, {_cx} + 11, {_y} + 4, {_cz} - 11, "campfire[lit=true]")
+    dF({_w}, {_cx} - 11, {_y} + 4, {_cz} + 11, {_cx} - 11, {_y} + 4, {_cz} + 11, "campfire[lit=true]")
+    dF({_w}, {_cx} + 11, {_y} + 4, {_cz} + 11, {_cx} + 11, {_y} + 4, {_cz} + 11, "campfire[lit=true]")
+
+command /dbuild4 <text> <number> <number> <number>:
+    permission: op
+    trigger:
+        set {_w} to world "genzmap"
+        set {_x} to floor(arg-2)
+        set {_z} to floor(arg-3)
+        set {_y} to floor(arg-4)
+        set {_s} to arg-1
+        if {_s} is "ground":
+            dF({_w}, {_x} - 32, {_y}, {_z} - 32, {_x} + 32, {_y}, {_z} + 32, "grass_block|grass_block|coarse_dirt|podzol|grass_block|mossy_cobblestone|grass_block")
+            dDisk({_w}, {_x}, {_y}, {_z}, 24, "gravel|coarse_dirt|cobblestone|dirt_path|gravel|mossy_cobblestone|andesite|stone")
+            dDisk({_w}, {_x}, {_y}, {_z}, 11, "stone_bricks|cobblestone")
+        else if {_s} is "tower":
+            dPodium({_w}, {_x}, {_y}, {_z})
+            dTower({_w}, {_x}, {_y} + 2, {_z})
+            dF({_w}, {_x}, {_y} + 29, {_z}, {_x}, {_y} + 36, {_z}, "iron_bars")
+            dF({_w}, {_x}, {_y} + 37, {_z}, {_x}, {_y} + 37, {_z}, "redstone_lamp")
+            dF({_w}, {_x}, {_y} + 38, {_z}, {_x}, {_y} + 39, {_z}, "lightning_rod")
+        else if {_s} is "wall":
+            dWalls({_w}, {_x} - 26, {_y} + 1, {_z} - 26, {_x} + 26, {_y} + 4, {_z} + 26, "spruce_log|stripped_spruce_log|dark_oak_log|spruce_log|spruce_log")
+            dWalls({_w}, {_x} - 26, {_y} + 5, {_z} - 26, {_x} + 26, {_y} + 5, {_z} + 26, "spruce_fence|air|spruce_fence|spruce_fence|air")
+            dWalls({_w}, {_x} - 26, {_y} + 1, {_z} - 26, {_x} + 26, {_y} + 1, {_z} + 26, "cobblestone|mossy_cobblestone|stone_bricks")
+            dBut({_w}, {_x}, {_y}, {_z}, 26)
+            dPost({_w}, {_x} - 26, {_y}, {_z} - 26)
+            dPost({_w}, {_x} + 26, {_y}, {_z} - 26)
+            dPost({_w}, {_x} - 26, {_y}, {_z} + 26)
+            dPost({_w}, {_x} + 26, {_y}, {_z} + 26)
+            dGate({_w}, {_x}, {_y}, {_z}, 26)
+            dHoles({_w}, {_x} - 24, {_y} + 3, {_z} - 26, {_x} + 24, {_y} + 5, {_z} - 26, 10)
+            dHoles({_w}, {_x} - 26, {_y} + 3, {_z} - 24, {_x} - 26, {_y} + 5, {_z} + 24, 10)
+            dHoles({_w}, {_x} + 26, {_y} + 3, {_z} - 24, {_x} + 26, {_y} + 5, {_z} + 24, 10)
+        else if {_s} is "halls":
+            dHall({_w}, {_x} - 24, {_z} - 20, {_x} - 10, {_z} - 14, {_y}, 1)
+            dHall({_w}, {_x} + 10, {_z} - 20, {_x} + 24, {_z} - 14, {_y}, 2)
+        else if {_s} is "bunker":
+            dBunker({_w}, {_x} - 17, {_y}, {_z} + 10)
+        else if {_s} is "mast":
+            dMast({_w}, {_x}, {_y}, {_z} - 22)
+        else if {_s} is "camp":
+            dTent({_w}, {_x} + 9, {_y}, {_z} + 12, "green_wool|lime_wool|brown_wool|green_wool")
+            dTent({_w}, {_x} + 18, {_y}, {_z} + 8, "light_gray_wool|gray_wool|white_wool|light_gray_wool")
+            dTent({_w}, {_x} + 16, {_y}, {_z} + 17, "brown_wool|orange_wool|brown_wool|green_wool")
+            dF({_w}, {_x} + 5, {_y} + 1, {_z} + 14, {_x} + 5, {_y} + 1, {_z} + 14, "campfire[lit=true]")
+            dF({_w}, {_x} + 3, {_y} + 1, {_z} + 14, {_x} + 3, {_y} + 1, {_z} + 14, "spruce_stairs[facing=east,half=bottom]")
+            dF({_w}, {_x} + 7, {_y} + 1, {_z} + 14, {_x} + 7, {_y} + 1, {_z} + 14, "spruce_stairs[facing=west,half=bottom]")
+            dF({_w}, {_x} + 5, {_y} + 1, {_z} + 16, {_x} + 5, {_y} + 1, {_z} + 16, "spruce_stairs[facing=north,half=bottom]")
+            dF({_w}, {_x} + 5, {_y} + 1, {_z} + 12, {_x} + 5, {_y} + 1, {_z} + 12, "spruce_stairs[facing=south,half=bottom]")
+            dF({_w}, {_x} - 4, {_y} + 1, {_z} + 20, {_x} - 4, {_y} + 4, {_z} + 20, "stripped_spruce_log")
+            dF({_w}, {_x} - 4, {_y} + 5, {_z} + 20, {_x} - 4, {_y} + 5, {_z} + 20, "lantern[hanging=false]")
+            dF({_w}, {_x} + 4, {_y} + 1, {_z} + 20, {_x} + 4, {_y} + 4, {_z} + 20, "stripped_spruce_log")
+            dF({_w}, {_x} + 4, {_y} + 5, {_z} + 20, {_x} + 4, {_y} + 5, {_z} + 20, "lantern[hanging=false]")
+            dF({_w}, {_x} - 4, {_y} + 1, {_z} + 8, {_x} - 4, {_y} + 4, {_z} + 8, "stripped_spruce_log")
+            dF({_w}, {_x} - 4, {_y} + 5, {_z} + 8, {_x} - 4, {_y} + 5, {_z} + 8, "lantern[hanging=false]")
+            dF({_w}, {_x} + 12, {_y} + 1, {_z} + 24, {_x} + 18, {_y} + 1, {_z} + 24, "hay_block[axis=x]|brown_terracotta|hay_block[axis=x]")
+            dF({_w}, {_x} + 12, {_y} + 2, {_z} + 24, {_x} + 18, {_y} + 2, {_z} + 24, "hay_block[axis=x]|air|brown_terracotta")
+            dF({_w}, {_x} - 18, {_y} + 1, {_z} + 24, {_x} - 12, {_y} + 1, {_z} + 24, "hay_block[axis=x]|brown_terracotta|hay_block[axis=x]")
+            dF({_w}, {_x} - 18, {_y} + 2, {_z} + 24, {_x} - 12, {_y} + 2, {_z} + 24, "hay_block[axis=x]|air|brown_terracotta")
+            dF({_w}, {_x} + 3, {_y} + 1, {_z} + 12, {_x} + 3, {_y} + 12, {_z} + 12, "stripped_spruce_log")
+            dF({_w}, {_x} + 4, {_y} + 11, {_z} + 12, {_x} + 4, {_y} + 12, {_z} + 12, "red_wall_banner[facing=east]")
+        else if {_s} is "path":
+            set {_i} to 0
+            while {_i} < 60:
+                set {_px} to {_x} + floor(sin({_i} * 9) * 7)
+                set {_pz} to {_z} + 27 + {_i}
+                set {_g} to dGY({_w}, {_px}, {_pz})
+                dF({_w}, {_px} - 2, {_g}, {_pz}, {_px} + 2, {_g}, {_pz}, "dirt_path|gravel|coarse_dirt|gravel|cobblestone|dirt_path")
+                add 1 to {_i}
+            set {_i} to 0
+            while {_i} < 16:
+                set {_ang} to random number between 0 and 360
+                set {_d} to random number between 38 and 75
+                set {_bx} to {_x} + floor(cos({_ang}) * {_d})
+                set {_bz} to {_z} + floor(sin({_ang}) * {_d})
+                dBoulder({_w}, {_bx}, {_bz}, random integer between 2 and 4)
+                add 1 to {_i}
+        else:
+            send "Unknown stage %{_s}%" to sender
+            stop
+        send "Stage %{_s}% done at %{_x}%, %{_y}%, %{_z}%" to sender
