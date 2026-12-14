@@ -318,7 +318,7 @@ public final class Gather implements Listener {
         boolean axe = tool.endsWith("_AXE"), pick = tool.endsWith("_PICKAXE");
         boolean soft = g.type.equals("dirt") || g.type.equals("sand");
         if (!soft && (g.tree() ? !(axe || pick) : !pick)) {
-            p.sendActionBar(Component.text(g.tree() ? "Gebruik een bijl of pickaxe" : "Gebruik een pickaxe"));
+            p.sendActionBar(Component.text(g.tree() ? "Use an axe or pickaxe" : "Use a pickaxe"));
             return;
         }
         boolean good = g.marker != null && r.getHitPosition().distance(new Vector(g.marker[0], g.marker[1], g.marker[2])) <= 0.5;
@@ -342,7 +342,7 @@ public final class Gather implements Listener {
             p.sendActionBar(Component.text("Raak!"));
             relocate(w, g);
         } else {
-            p.sendActionBar(Component.text("Mis, sla op het " + (g.tree() ? "kruis" : "licht")));
+            p.sendActionBar(Component.text("Miss! Hit the " + (g.tree() ? "cross" : "light")));
         }
         showMarker(w, p, g);
     }

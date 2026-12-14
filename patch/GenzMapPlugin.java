@@ -250,7 +250,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
                 if (world == null) { p.sendMessage(Component.text("The map world is not loaded.", NamedTextColor.RED)); return true; }
                 if (a.length >= 1 && a[0].equalsIgnoreCase("builds") && builds != null) {
                     List<BuildTracker.Cell> l = builds.top(10);
-                    if (l.isEmpty()) { p.sendMessage(Component.text("Er zijn nog geen bouwwerken van spelers.", NamedTextColor.GRAY)); return true; }
+                    if (l.isEmpty()) { p.sendMessage(Component.text("There are no player builds yet.", NamedTextColor.GRAY)); return true; }
                     p.sendMessage(Component.text("Bouwwerken van spelers:", NamedTextColor.GOLD));
                     for (BuildTracker.Cell bc : l)
                         p.sendMessage(Component.text(" - " + bc.owner + " (" + bc.count + " blokken) rond x " + bc.centerX() + ", z " + bc.centerZ(), NamedTextColor.YELLOW));

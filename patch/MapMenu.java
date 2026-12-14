@@ -253,7 +253,7 @@ public final class MapMenu implements Listener {
             case DECLINED, FAILED_DOWNLOAD, FAILED_RELOAD, INVALID_URL, DISCARDED -> {
                 declined.add(u);
                 if (pending.remove(u)) {
-                    p.sendMessage(Component.text("De server-resourcepack is niet geladen (" + e.getStatus() + "). Zet bij de serverlijst 'Server Resource Packs' op Aan.", NamedTextColor.RED));
+                    p.sendMessage(Component.text("The server resource pack is not loaded (" + e.getStatus() + "). Set 'Server Resource Packs' to Enabled in the server list.", NamedTextColor.RED));
                     Bukkit.getScheduler().runTask(plugin, () -> show(p));
                 }
             }
