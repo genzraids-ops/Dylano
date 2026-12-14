@@ -42,7 +42,7 @@ public final class MapMenu implements Listener {
     /** Size of the picture in menu pixels, its left edge (container x) and top edge (container y). */
     static final double S = 264.0, LEFT = -44.0, TOP = -19.0;
     static final String DEFAULT_URL = "https:" + "/" + "/raw.githubusercontent.com/genzraids-ops/Dylano/main/patch/genzmap_pack.zip";
-    static final String PACK_HASH = "bc51e127012d9be48e5a14ad80bb4819e8a782a5";
+    static final String PACK_HASH = "dd1477eb01b0fa5b5f1793b3cd51b3a5227b47df";
     private static final UUID PACK_ID = UUID.nameUUIDFromBytes("genzmap-pack".getBytes());
     static final Key FONT = Key.key("genzmap", "map");
 
@@ -230,6 +230,9 @@ public final class MapMenu implements Listener {
         ItemStack it = new ItemStack(mat);
         ItemMeta im = it.getItemMeta();
         im.displayName(name);
+        if (mat == Material.YELLOW_DYE) {
+            try { im.setItemModel(new org.bukkit.NamespacedKey("genzmap", "player_dot")); } catch (Throwable ignored) { }
+        }
         if (lore != null) im.lore(List.of(Component.text(lore, NamedTextColor.GRAY)));
         it.setItemMeta(im);
         inv.setItem(slot, it);
