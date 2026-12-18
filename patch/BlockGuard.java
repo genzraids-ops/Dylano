@@ -135,15 +135,13 @@ public final class BlockGuard implements Listener {
             return;
         }
         if ((b.getType() == org.bukkit.Material.WARPED_SIGN || b.getType() == org.bukkit.Material.WARPED_WALL_SIGN) && !placed(b)) {
-            // road sign: breaks into scrap and components, grows back after 15 minutes
+            // road sign: breaks into metal parts, grows back after 15 minutes
             e.setDropItems(false);
             java.util.Random rr = new java.util.Random();
             org.bukkit.Location at = b.getLocation().add(0.5, 0.5, 0.5);
-            b.getWorld().dropItemNaturally(at, Components.item("scrap", 1 + rr.nextInt(3)));
-            if (rr.nextInt(100) < 35) b.getWorld().dropItemNaturally(at, Components.item("sheetmetal", 1 + rr.nextInt(2)));
-            if (rr.nextInt(100) < 20) b.getWorld().dropItemNaturally(at, Components.item("gears", 1));
-            if (rr.nextInt(100) < 12) b.getWorld().dropItemNaturally(at, Components.item("metalpipe", 1));
-            if (rr.nextInt(100) < 10) b.getWorld().dropItemNaturally(at, Components.item("tarp", 1));
+            // road sign: only Metal Pipe or Sheet Metal (no scrap anymore)
+            if (rr.nextBoolean()) b.getWorld().dropItemNaturally(at, Components.item("metalpipe", 1 + rr.nextInt(2)));
+            else b.getWorld().dropItemNaturally(at, Components.item("sheetmetal", 1 + rr.nextInt(2)));
             trees.schedule(b.getWorld().getName(), b.getX(), b.getY(), b.getZ(), b.getBlockData().getAsString(), 15L * 60_000L);
             return;
         }
