@@ -43,6 +43,7 @@ import org.bukkit.potion.PotionType;
 
 import java.io.File;
 import java.nio.file.Files;
+import org.bukkit.util.Vector;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -582,8 +583,9 @@ public final class Containers implements Listener {
             @Override public List<String> tabComplete(CommandSender sender, String alias, String[] args) {
                 List<String> o = new ArrayList<>();
                 if (name.equals("crate")) {
-                    if (args.length == 1) { o.add("spawn"); o.add("clear"); o.add("saveitem"); o.add("reload"); o.add("count"); }
+                    if (args.length == 1) { o.add("spawn"); o.add("spawnall"); o.add("give"); o.add("clear"); o.add("saveitem"); o.add("reload"); o.add("count"); }
                     else if (args.length == 2 && args[0].equalsIgnoreCase("spawn")) for (Type t : Type.values()) o.add(t.name().toLowerCase(Locale.ROOT));
+                    else if (args.length == 2 && args[0].equalsIgnoreCase("give")) o.addAll(GIVE);
                     else if (args.length == 2 && args[0].equalsIgnoreCase("saveitem")) { o.add("elite"); o.add("ammo"); }
                 } else if (args.length == 1) { o.add("list"); o.add("all"); o.add("random"); for (String k : Blueprints.ALL.keySet()) o.add(k); }
                 String pre = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
@@ -593,9 +595,11 @@ public final class Containers implements Listener {
         });
     }
 
+    private static final List<String> GIVE = List.of("beans", "water", "soda", "bandage", "medkit", "cloth", "ammo");
+
     private boolean crateCmd(CommandSender s, String[] a) {
         if (!s.hasPermission("genzmap.admin") && !s.isOp()) { s.sendMessage("No permission."); return true; }
-        if (a.length == 0) { s.sendMessage("/crate spawn <type> | clear | count | reload | saveitem <elite|ammo>"); return true; }
+        if (a.length == 0) { s.sendMessage("/crate spawn <type> | spawnall | give <item> [n] | clear | count | reload | saveitem <elite|ammo>"); return true; }
         switch (a[0].toLowerCase(Locale.ROOT)) {
             case "count" -> s.sendMessage(boxes.size() + " crates and barrels in the world.");
             case "reload" -> { loadConfig(); loadPaths(); s.sendMessage("Reloaded."); }
@@ -608,6 +612,29 @@ public final class Containers implements Listener {
                 l.setY(p.getLocation().getY());
                 spawn(t, l);
                 s.sendMessage("Spawned a " + t.title + ".");
+            }
+            case "spawnall" -> {
+                if (!(s instanceof Player p)) { s.sendMessage("Players only."); return true; }
+                Vector dir = p.getLocation().getDirection().setY(0).normalize();
+                Vector side = new Vector(-dir.getZ(), 0, dir.getX());
+                int i = 0, n = Type.values().length;
+                for (Type t : Type.values()) {
+                    Location l = p.getLocation().add(dir.clone().multiply(4)).add(side.clone().multiply((i - (n - 1) / 2.0) * 2.0));
+                    l.setY(p.getLocation().getY());
+                    spawn(t, l); i++;
+                }
+                s.sendMessage("Spawned one of each type in a row.");
+            }
+            case "give" -> {
+                if (!(s instanceof Player p)) { s.sendMessage("Players only."); return true; }
+                if (a.length < 2) { s.sendMessage("/crate give <" + GIVE + "> [amount]"); return true; }
+                int n = 1;
+                if (a.length > 2) { try { n = Math.max(1, Math.min(64, Integer.parseInt(a[2]))); } catch (NumberFormatException ignored) { } }
+                String k = a[1].toLowerCase(Locale.ROOT);
+                if (!GIVE.contains(k)) { s.sendMessage("Items: " + GIVE); return true; }
+                ItemStack it = make(k, n);
+                if (it != null) p.getInventory().addItem(it).values().forEach(x -> p.getWorld().dropItemNaturally(p.getLocation(), x));
+                s.sendMessage("Gave " + n + " x " + k + ".");
             }
             case "saveitem" -> {
                 if (!(s instanceof Player p)) { s.sendMessage("Players only."); return true; }
@@ -622,7 +649,7 @@ public final class Containers implements Listener {
                 try { cfg.save(cfgFile); } catch (Exception e) { s.sendMessage("Could not save: " + e); return true; }
                 s.sendMessage("Saved. '" + list + "' now has " + l.size() + " item(s).");
             }
-            default -> s.sendMessage("/crate spawn <type> | clear | count | reload | saveitem <elite|ammo>");
+            default -> s.sendMessage("/crate spawn <type> | spawnall | give <item> [n] | clear | count | reload | saveitem <elite|ammo>");
         }
         return true;
     }
