@@ -59,13 +59,13 @@ import java.util.UUID;
  */
 public final class Containers implements Listener {
     enum Type {
-        BARREL_RED("barrel_red", "Oil Barrel", 0.62, 0.95, 3, 6, 18),
-        BARREL_BLUE("barrel_blue", "Oil Barrel", 0.62, 0.95, 3, 6, 14),
-        LOOT("crate_loot", "Loot Crate", 1.0, 0.7, 4, 8, 22),
-        HEAL("crate_heal", "Heal Crate", 1.0, 0.7, 2, 4, 8),
-        FOOD("crate_food", "Food Crate", 0.8, 0.4, 3, 6, 13),
-        TOOLBOX("toolbox", "Toolbox", 0.7, 0.5, 2, 5, 10),
-        ELITE("crate_elite", "Elite Crate", 1.0, 0.6, 3, 6, 0);
+        BARREL_RED("barrel_red", "Oil Barrel", 0.62, 0.92, 3, 6, 18),
+        BARREL_BLUE("barrel_blue", "Oil Barrel", 0.62, 0.92, 3, 6, 14),
+        LOOT("crate_loot", "Loot Crate", 0.9, 0.95, 4, 8, 22),
+        HEAL("crate_heal", "Heal Crate", 0.9, 0.95, 2, 4, 8),
+        FOOD("crate_food", "Food Crate", 0.9, 0.7, 3, 6, 13),
+        TOOLBOX("toolbox", "Toolbox", 0.8, 0.55, 2, 5, 10),
+        ELITE("crate_elite", "Elite Crate", 0.95, 0.5, 3, 6, 0);
         final String model, title;
         final double w, h;
         final int lo, hi, weight;
