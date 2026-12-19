@@ -41,18 +41,18 @@ public final class CraftMenus implements Listener {
     private static final Key FONT = Key.key("genzmap", "craft");
     private static final LegacyComponentSerializer LEG = LegacyComponentSerializer.legacyAmpersand();
 
-    /** A recipe of the /craft menu. cost = "key:amount,key:amount" (wood, iron, string, scrap). */
+    /** A recipe of the /craft menu. cost = "key:amount,key:amount" (wood, iron, string, gears). */
     private record Rec(int id, int cat, String name, String desc, String model, Material base, String cost, int level, int unlock, int time) {}
 
     private static final Rec[] RECIPES = {
-            new Rec(1, 1, "&6Workbench Level 1", "&7Unlocks the Level 1 recipes.", "workbench1", Material.CRAFTING_TABLE, "wood:200,iron:50,scrap:30", 0, 0, 20),
-            new Rec(2, 1, "&6Workbench Level 2", "&7Unlocks the Level 2 recipes.", "workbench2", Material.SMITHING_TABLE, "wood:300,iron:150,scrap:100", 1, 0, 30),
-            new Rec(3, 1, "&6Workbench Level 3", "&7Unlocks the Level 3 recipes.", "workbench3", Material.ANVIL, "iron:500,scrap:250", 2, 0, 40),
+            new Rec(1, 1, "&6Workbench Level 1", "&7Unlocks the Level 1 recipes.", "workbench1", Material.CRAFTING_TABLE, "wood:200,iron:50,gears:30", 0, 0, 20),
+            new Rec(2, 1, "&6Workbench Level 2", "&7Unlocks the Level 2 recipes.", "workbench2", Material.SMITHING_TABLE, "wood:300,iron:150,gears:100", 1, 0, 30),
+            new Rec(3, 1, "&6Workbench Level 3", "&7Unlocks the Level 3 recipes.", "workbench3", Material.ANVIL, "iron:500,gears:250", 2, 0, 40),
             new Rec(10, 2, "&fHatchet", "&7Chops trees fast.", "hatchet", Material.IRON_AXE, "wood:50,iron:20", 1, 20, 10),
             new Rec(11, 2, "&fPickaxe", "&7Mines stone and ore.", "pickaxe", Material.IRON_PICKAXE, "wood:50,iron:20", 1, 30, 10),
             new Rec(12, 2, "&fSpear", "&7A simple melee weapon.", "spear", Material.STICK, "wood:100,iron:10", 1, 25, 10),
             new Rec(20, 3, "&fBandage", "&7Stops bleeding and heals a little.", "bandage", Material.PAPER, "string:3", 1, 15, 5),
-            new Rec(21, 3, "&aMedkit", "&7Heals a lot.", "medkit", Material.RED_DYE, "string:10,iron:10,scrap:10", 2, 60, 15),
+            new Rec(21, 3, "&aMedkit", "&7Heals a lot.", "medkit", Material.RED_DYE, "string:10,iron:10,gears:10", 2, 60, 15),
     };
 
     /** A defense block tier of the /defense menu. raid = the argument of /raidgive. */
@@ -87,14 +87,6 @@ public final class CraftMenus implements Listener {
         for (Player op : Bukkit.getOnlinePlayers()) later(op, 20L);
         cmd("craft", (s, a) -> { if (s instanceof Player p) openCraft(p); else s.sendMessage("Players only."); }, "crafting");
         cmd("defense", (s, a) -> { if (s instanceof Player p) openDefense(p); else s.sendMessage("Players only."); });
-        cmd("scrapgive", (s, a) -> {
-            if (!(s instanceof Player p)) { s.sendMessage("Players only."); return; }
-            if (!p.isOp()) { p.sendMessage("No permission."); return; }
-            int n = 10;
-            if (a.length > 0) { try { n = Math.max(1, Math.min(2304, Integer.parseInt(a[0]))); } catch (NumberFormatException ignored) { } }
-            p.getInventory().addItem(scrap(n));
-            p.sendMessage(LEG.deserialize("&aGave " + n + " scrap."));
-        });
     }
 
     private interface Run { void run(CommandSender s, String[] a); }
@@ -130,20 +122,6 @@ public final class CraftMenus implements Listener {
         return it;
     }
 
-    ItemStack scrap(int n) {
-        ItemStack it = make(Material.IRON_NUGGET, "scrap", "&6Scrap", List.of("&7Currency"), false);
-        ItemMeta m = it.getItemMeta();
-        m.getPersistentDataContainer().set(tag, PersistentDataType.STRING, "scrap");
-        it.setItemMeta(m);
-        it.setAmount(Math.max(1, n));
-        return it;
-    }
-
-    private boolean isScrap(ItemStack s) {
-        if (s == null || !s.hasItemMeta()) return false;
-        return "scrap".equals(s.getItemMeta().getPersistentDataContainer().get(tag, PersistentDataType.STRING));
-    }
-
     private boolean match(ItemStack s, String key) {
         if (s == null || s.getType() == Material.AIR) return false;
         String t = s.getType().name();
@@ -153,7 +131,7 @@ public final class CraftMenus implements Listener {
             case "stone": return s.getType() == Material.STONE || s.getType() == Material.COBBLESTONE;
             case "iron": return s.getType() == Material.IRON_INGOT;
             case "string": return s.getType() == Material.STRING;
-            case "scrap": return isScrap(s);
+            case "gears": return Components.is(s, "gears");
             default: return false;
         }
     }
@@ -165,7 +143,7 @@ public final class CraftMenus implements Listener {
             case "stone" -> "Stone";
             case "iron" -> "Iron Ingot";
             case "string" -> "String";
-            case "scrap" -> "Scrap";
+            case "gears" -> "Gears";
             case "hardiron" -> "High Quality Metal";
             default -> "?";
         };
@@ -395,14 +373,14 @@ public final class CraftMenus implements Listener {
         }
         // rows 4-5: details. selected icon is the 2x2 cell at slots 36,37,45,46
         inv.setItem(36, recipeIcon(p, sel, false));
-        String req = !levelOk ? "&cRequires Workbench Level " + sel.level() : (lockedSel ? "&eLocked - unlock for " + sel.unlock() + " scrap" : "&aUnlocked");
+        String req = !levelOk ? "&cRequires Workbench Level " + sel.level() : (lockedSel ? "&eLocked - unlock for " + sel.unlock() + " gears" : "&aUnlocked");
         if (!levelOk) {
             inv.setItem(38, make(Material.BARRIER, "lock", "&cNeeds Workbench Level " + sel.level(), List.of("&7Craft the workbench first."), false));
         } else if (lockedSel) {
-            int have = count(p, "scrap");
-            ItemStack it = scrap(Math.min(64, Math.max(1, sel.unlock())));
+            int have = count(p, "gears");
+            ItemStack it = Components.item("gears", Math.min(64, Math.max(1, sel.unlock())));
             ItemMeta m = it.getItemMeta();
-            m.displayName(c("&eUnlock: " + sel.unlock() + " scrap"));
+            m.displayName(c("&eUnlock: " + sel.unlock() + " gears"));
             m.lore(List.of(c((have >= sel.unlock() ? "&a" : "&c") + "You have " + have)));
             it.setItemMeta(m);
             inv.setItem(38, it);
@@ -410,7 +388,7 @@ public final class CraftMenus implements Listener {
             String[][] rq = parse(sel.cost());
             for (int k = 0; k < rq.length && k < 3; k++) {
                 int need = Integer.parseInt(rq[k][1]) * q, have = count(p, rq[k][0]);
-                ItemStack it = "scrap".equals(rq[k][0]) ? scrap(Math.min(64, need)) : make(resBase(rq[k][0]), null, "&f" + label(rq[k][0]), List.of(), false);
+                ItemStack it = "gears".equals(rq[k][0]) ? Components.item("gears", Math.min(64, need)) : make(resBase(rq[k][0]), null, "&f" + label(rq[k][0]), List.of(), false);
                 ItemMeta m = it.getItemMeta();
                 m.displayName(c("&f" + need + " x " + label(rq[k][0])));
                 m.lore(List.of(c((have >= need ? "&a" : "&c") + "You have " + have), c(req)));
@@ -428,14 +406,14 @@ public final class CraftMenus implements Listener {
         // craft button (row 5, cols 5-8 = slots 50-53)
         String st = status(p, sel, q);
         String model = "blank";
-        if (!levelOk || (!lockedSel && !has(p, costOf(sel, q))) || (lockedSel && count(p, "scrap") < sel.unlock())) model = "dim";
+        if (!levelOk || (!lockedSel && !has(p, costOf(sel, q))) || (lockedSel && count(p, "gears") < sel.unlock())) model = "dim";
         else if (lockedSel) model = "blue";
-        for (int k = 0; k < 4; k++) inv.setItem(50 + k, filler(model, st, List.of("&7" + strip(sel.name()), "&7Scrap: &f" + count(p, "scrap"))));
+        for (int k = 0; k < 4; k++) inv.setItem(50 + k, filler(model, st, List.of("&7" + strip(sel.name()), "&7Gears: &f" + count(p, "gears"))));
     }
 
     private String status(Player p, Rec r, int q) {
         if (wb(p) < r.level()) return "&cNeeds Workbench Level " + r.level();
-        if (!unlocked(p, r)) return "&eLocked - click to unlock for " + r.unlock() + " scrap";
+        if (!unlocked(p, r)) return "&eLocked - click to unlock for " + r.unlock() + " gears";
         if (has(p, costOf(r, q))) return "&aClick to craft " + q + "x";
         return "&cNot enough resources";
     }
@@ -485,8 +463,8 @@ public final class CraftMenus implements Listener {
         int q = qty(p);
         if (wb(p) < r.level()) { p.sendMessage(c("&cYou need Workbench Level " + r.level() + " first.")); return; }
         if (!unlocked(p, r)) {
-            if (count(p, "scrap") < r.unlock()) { p.sendMessage(c("&cYou need " + r.unlock() + " scrap to unlock this.")); return; }
-            take(p, "scrap", r.unlock());
+            if (count(p, "gears") < r.unlock()) { p.sendMessage(c("&cYou need " + r.unlock() + " gears to unlock this.")); return; }
+            take(p, "gears", r.unlock());
             unlock(p, r);
             p.sendMessage(c("&aUnlocked " + r.name() + "&a."));
             return;

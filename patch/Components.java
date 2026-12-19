@@ -34,10 +34,19 @@ public final class Components {
         def("ducttape", Material.CLAY_BALL, "Duct Tape", "Fixes almost anything.");
         def("sewingkit", Material.NAME_TAG, "Sewing Kit", "Needed for clothing and sleeping bags.");
         def("fuse", Material.GLOWSTONE_DUST, "Electric Fuse", "A fuse for electrical devices.");
-        def("scrap", Material.RAW_COPPER, "Scrap", "Spend it at workbenches and research tables.");
         def("propane", Material.FIREWORK_ROCKET, "Empty Propane Tank", "An empty tank, useful in vehicles and rockets.");
         def("cctv", Material.SPYGLASS, "CCTV Camera", "A camera for security systems.");
         def("targeting", Material.CLOCK, "Targeting Computer", "Used in turrets and advanced electronics.");
+    }
+
+    /** True when the item is the given component (checked by its hidden lore tag). */
+    public static boolean is(ItemStack it, String key) {
+        if (it == null || !it.hasItemMeta()) return false;
+        List<Component> l = it.getItemMeta().lore();
+        if (l == null) return false;
+        String want = "~gz~c~" + key + "~";
+        for (Component x : l) if (net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(x).contains(want)) return true;
+        return false;
     }
 
     public static boolean has(String key) { return DEFS.containsKey(key); }
