@@ -126,6 +126,11 @@ public final class Vitals implements Listener {
         }
     }
 
+    public void addThirst(UUID u, double d) {
+        V v = data.get(u);
+        if (v != null) v.thirst = clamp(v.thirst + d, 0, 100);
+    }
+
     private double effMax(V v) { return v.max * (0.6 + 0.4 * (v.thirst / 100.0)); }
 
     // ---------------------------------------------------------------- main loop (every 4 ticks = 0.2 s)

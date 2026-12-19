@@ -48,14 +48,14 @@ public final class LootPopulator extends BlockPopulator {
             {Material.DIAMOND_SWORD, 1, 1, 1}, {Material.DIAMOND_PICKAXE, 1, 1, 1}, {Material.ENCHANTED_GOLDEN_APPLE, 1, 1, 1}, {Material.NETHERITE_SCRAP, 1, 2, 1}
     };
     private static final Object[][] CRATE = {
-            {"scrap", 2, 6, 12}, {"gears", 1, 3, 8}, {"metalpipe", 1, 2, 6}, {"metalspring", 1, 2, 6}, {"metalblade", 1, 2, 5},
+            {"sheetmetal", 1, 3, 8}, {"gears", 1, 3, 8}, {"metalpipe", 1, 2, 6}, {"metalspring", 1, 2, 6}, {"metalblade", 1, 2, 5},
             {"sheetmetal", 1, 3, 6}, {"sticks", 4, 10, 6}, {"tarp", 1, 2, 5}, {"glue", 1, 2, 4}, {"ducttape", 1, 2, 4},
             {"sewingkit", 1, 1, 3}, {"fuse", 1, 1, 3}, {"propane", 1, 1, 2}, {"cctv", 1, 1, 1}, {"targeting", 1, 1, 1}, {"cloth", 2, 6, 6}
     };
     private static final Object[][] MINE = {
             {Material.RAW_IRON, 2, 8, 10}, {Material.RAW_GOLD, 1, 5, 6}, {Material.COAL, 4, 16, 10}, {Material.RAW_COPPER, 2, 8, 6},
             {Material.REDSTONE, 4, 12, 6}, {Material.LAPIS_LAZULI, 2, 8, 5}, {Material.IRON_PICKAXE, 1, 1, 4}, {Material.RAIL, 8, 24, 6},
-            {Material.TORCH, 8, 24, 6}, {"scrap", 2, 6, 5}, {Material.TNT, 2, 6, 4}, {Material.DIAMOND, 1, 3, 3}, {Material.BREAD, 2, 5, 5}
+            {Material.TORCH, 8, 24, 6}, {"gears", 1, 3, 5}, {Material.TNT, 2, 6, 4}, {Material.DIAMOND, 1, 3, 3}, {Material.BREAD, 2, 5, 5}
     };
 
     private void fill(Inventory inv, String kind, Random r) {

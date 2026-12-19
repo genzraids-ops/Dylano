@@ -50,6 +50,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
     private Gather gather;
     private Wildlife wild;
     private Vitals vitals;
+    private Containers containers;
 
     @Override
     public void onEnable() {
@@ -91,6 +92,8 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
             gather = new Gather(this);
             getServer().getPluginManager().registerEvents(gather, this);
             Bukkit.getCommandMap().register("genzmap", new PlaceCommand(this, guard, gather, wild));
+            containers = new Containers(this, md, vitals);
+            getServer().getPluginManager().registerEvents(containers, this);
             SulfurItems.register(this);
             getServer().getPluginManager().registerEvents(new CraftMenus(this), this);
             menu = new MapMenu(this, md, builds);
@@ -125,6 +128,7 @@ public final class GenzMapPlugin extends JavaPlugin implements Listener {
         if (gather != null) gather.save();
         if (wild != null) wild.shutdown();
         if (vitals != null) vitals.shutdown();
+        if (containers != null) containers.shutdown();
     }
 
     public World getMapWorld() { return world; }
